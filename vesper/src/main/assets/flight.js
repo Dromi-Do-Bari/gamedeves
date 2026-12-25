@@ -181,12 +181,13 @@ function updateLights(){
     beacons.array.set(streetLights);beacons.needsUpdate=true;
     points.setDrawRange(0,streetLights.length/3);
 }
+let lastPositionSave=-10;
 function updateDistrict(){
     const cx=Math.floor(pos.x/100),cz=Math.floor(pos.z/100);
     if(cell!==cx+','+cz){
         cell=cx+','+cz;generate(cx,cz);updateLights();
         $('district').textContent=names[region(cx,cz)].toUpperCase();
-        save();
+        if(time-lastPositionSave>1){save();lastPositionSave=time}
     }
 }
 function move(dt){
@@ -213,7 +214,7 @@ function display(){
     g.strokeStyle='#85ffff99';g.stroke();g.clip();
     g.save();g.rotate(-yaw);g.scale(r/245,r/245);
     for(let i=-3;i<=3;i++)for(let j=-3;j<=3;j++){
-        const b=block(i+Math.floor(pos.x/100),j+Math.floor(pos.z/100));
+        const b=cityTile(i+Math.floor(pos.x/100),j+Math.floor(pos.z/100)).b;
         if(!b.water){
             g.fillStyle=b.h>pos.y?'#ec709b':'#397394';
             g.fillRect(b.x-pos.x-b.w/2,b.z-pos.z-b.d/2,b.w,b.d);

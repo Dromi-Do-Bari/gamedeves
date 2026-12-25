@@ -223,7 +223,8 @@ const balustrade=prototypeMesh(64,p=>{
 });
 function crowd(cx,cz){
     contact.count=0;
-    const radius=quality===1?88:quality===3?205:150;
+    const radius=lean()?78:quality===0?112:quality===3?205:150;
+    if(camera.position.y>radius+13)return;
     const close=quality===1?17:quality===3?44:30;
     const count=[22,14,28,40][quality];
     for(const [dx,dz] of offsets){
@@ -231,13 +232,13 @@ function crowd(cx,cz){
         const i=cx+dx,j=cz+dz;
         const b=block(i,j);
         const range=Math.hypot(b.x-camera.position.x,12-camera.position.y,b.z-camera.position.z);
-        if(b.water || range>radius+58 || behindView(b.x,b.z,60))continue;
+        if(b.water || range>radius+58 || !inView(b.x,12,b.z,60))continue;
         for(let side=0;side<4;side++){
             const a=side*Math.PI/2,cs=Math.cos(a),sn=Math.sin(a);
             if(range<radius)place(balustrade,b.x+sn*38.65,12,b.z+cs*38.65,a,1,white);
             for(let k=-2;k<=2;k++){
                 const x=b.x+cs*k*16+sn*38,z=b.z-sn*k*16+cs*38;
-                if(!behindView(x,z,2) && Math.hypot(x-camera.position.x,12-camera.position.y,z-camera.position.z)<radius)
+                if(inView(x,12,z,3) && Math.hypot(x-camera.position.x,12-camera.position.y,z-camera.position.z)<radius)
                     place(promenade,x,12,z,a+Math.PI,1,white);
             }
         }
@@ -255,7 +256,7 @@ function crowd(cx,cz){
             const q=Math.max(0,(s-r+bend)/(2*bend));
             const across=s-bend*q*q,out=r-bend*q*q;
             const x=b.x+across*cs+out*sn,z=b.z+out*cs-across*sn;
-            if(behindView(x,z,1))continue;
+            if(!inView(x,12,z,2))continue;
             const d=Math.hypot(x-camera.position.x,12-camera.position.y,z-camera.position.z);
             if(d>radius)continue;
             const kind=Math.floor(hash(i,j,k+510)*4);

@@ -52,7 +52,7 @@ function updateRain(){
     u.pixel.value.set(2/renderer.domElement.width,2/renderer.domElement.height);
     if(observing)u.motionBlur.value.set(0,0,0);
     else u.motionBlur.value.set(speed*Math.sin(yaw),motion.vertical,-speed*Math.cos(yaw));
-    rainGeo.instanceCount=Math.floor([2700,1100,3800,5300][quality]*climate.rainfall.value);
+    rainGeo.instanceCount=Math.floor((lean()?960:[2350,960,3600,5300][quality])*climate.rainfall.value);
 }
 // Integrate inscattered light up to the nearest opaque surface, in a low
 // resolution buffer. Linear eye distance comes from the resolved depth texture.

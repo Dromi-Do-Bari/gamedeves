@@ -28,7 +28,8 @@ def main():
         page.evaluate("""()=>{
             reset();release();
             const b=block(0,-1);
-            pos.set(b.x,35,b.z+b.d/2+5.01);
+            // The nose projects 2.46 m along Z at this angle and travels .35 m in one tick.
+            pos.set(b.x,35,b.z+b.d/2+2.56);
             yaw=.55;speed=50;
             pilot(tick);
             const tangent=Math.sin(yaw)*speed+Math.cos(yaw)*motion.lateral;

@@ -20,19 +20,12 @@ for(let i=0;i<8;i++){
 }
 function clearPatrol(){
     const c=cityPatrol;
+    resetWaves(c,0);
     c.crew.length=0;c.duration=c.joined=c.peak=c.clock=0;c.target=c.nearest=null;c.rest=c.lock=0;c.range=Infinity;
     for(const unit of c.units){unit.seen=0;unit.departing=false}
     patrolRoot.visible=false;patrolLight(null);
 }
-const radarProbe=new T.Vector3(),chaseDelta=new T.Vector3();
-function lineOfSight(a,b){
-    const n=Math.ceil(a.distanceTo(b)/5);
-    for(let i=1;i<n;i++){
-        const p=radarProbe.lerpVectors(a,b,i/n);
-        if(!safe(p.x,p.y,p.z))return false;
-    }
-    return true;
-}
+const chaseDelta=new T.Vector3();
 function cruiseUnit(unit,i,clock){
     const ns=i%2===0;
     // Two staggered copies of each route. Wrap only outside radar range.
@@ -78,24 +71,28 @@ function cruiserImpact(u){
 }
 function dispatchUnit(c,u,ram){
     const first=!c.crew.length;
-    if(first)c.duration=c.joined=c.peak=c.lock=0;
+    if(first){resetWaves(c,1);c.duration=c.joined=c.peak=c.lock=0}
+    u.role=c.joined;
+    u.kg=u.role===2?2180:1840;
+    u.model.geometry=u.role===2?hulls[2]:hulls[1];
     u.lost=0;u.alert=first?1.35:.65;
     c.crew.push(u);c.joined++;
     c.peak=Math.max(c.peak,c.crew.length);
     soundFX('alert');
-    notify(!first?'Подкрепление  ·  '+c.crew.length+' патруля':ram?'Погоня  ·  Таран патруля':'Погоня  ·  Превышение 150 км/ч');
+    notify(!first?(u.role===2?'Тяжёлый патруль':'Перехватчик рядом'):ram?'Погоня  ·  Таран патруля':'Погоня  ·  Превышение 150 км/ч');
 }
 function endChase(c,caught){
     if(caught){
         stopMotion();release();soundFX('caught');
         notify('Патруль остановил машину');
     }else{
-        const pay=45+25*c.peak+Math.min(90,Math.floor(c.duration*2));
+        const pay=45+25*c.peak+25*(c.wave-1)+35*c.dodged+Math.min(90,Math.floor(c.duration*2));
         career.escapes++;career.credits+=pay;career.longest=Math.max(career.longest,Math.floor(c.duration));
         soundFX('escape');notify('Отрыв  ·  +'+pay+' кр.');
     }
     for(const u of c.crew)u.departing=true;
     c.crew.length=0;c.target=null;c.rest=12;c.lock=0;
+    c.barrier=null;c.wave=0;c.lost=0;
     for(const u of c.units)u.seen=0;
     save();
 }
@@ -108,20 +105,23 @@ function pursue(u,index,dt,visible){
     // Officers need time to turn around. The first alert leaves the passing
     // lane clear. A second cruiser aims to one side to avoid stacking.
     if(!u.alert && visible){
-        if(index){
-            delta.x+=Math.cos(yaw)*(index===1?5:-5);
-            delta.z+=Math.sin(yaw)*(index===1?5:-5);
+        // Flankers aim ahead of a turn. Heavy units have more momentum,
+        // lower steering acceleration and try to close the outside lane.
+        if(u.role){
+            const lead=clamp((distance-12)/65,0,1)*(u.role===1?.51:.24);
+            const sx=Math.sin(yaw),cx=Math.cos(yaw);
+            const flank=u.role===1?4:-4;
+            delta.x+=cx*flank+(speed*sx+motion.lateral*cx)*lead;
+            delta.z+=sx*flank+(-speed*cx+motion.lateral*sx)*lead;
         }
-        const target=Math.min(index?51:49,Math.max(0,(distance-3)*3)+groundSpeed()*.85);
+        const target=Math.min(49+u.role*2,Math.max(0,(distance-3)*3)+groundSpeed()*.85);
         delta.normalize().multiplyScalar(target);
     }else if(!visible)delta.setScalar(0);
     else delta.copy(v);
-    v.add(delta.sub(v).clampLength(0,dt*62));
+    v.add(delta.sub(v).clampLength(0,dt*(u.role===2?46:62)));
     const a=u.at;
-    for(const axis of ['x','y','z']){
-        const old=a[axis];a[axis]+=dt*v[axis];
-        if(!safe(a.x,a.y,a.z)){a[axis]=old;v[axis]=0}
-    }
+    a.addScaledVector(v,dt);
+    resolveBuildings(a,v,-u.model.rotation.y,false);
     if(v.lengthSq()>1){
         const desired=Math.atan2(-v.x,-v.z);
         const angle=u.model.rotation.y;
@@ -156,9 +156,9 @@ function cityWatch(dt){
             ram=approach>12 && approach-u.velocity.dot(aim)>8 && cruiserImpact(u);
         }
         const backup=c.crew.length>0;
-        const near=backup?c.joined<3 && c.duration>6*c.joined && d<115:d<66 && groundSpeed()*3.6>150;
+        const near=backup?c.joined<c.wave && d<115:d<66 && groundSpeed()*3.6>150;
         u.seen=near && lineOfSight(u.at,pos)?u.seen+dt:0;
-        if(c.crew.length<3 && (ram || u.seen>.42))dispatchUnit(c,u,ram);
+        if((!backup || c.joined<c.wave) && (ram || u.seen>.42))dispatchUnit(c,u,ram);
     }
     if(!c.crew.length)return;
     c.duration+=dt;c.range=Infinity;
@@ -174,11 +174,12 @@ function cityWatch(dt){
         if(clear && d<15 && groundSpeed()<36 && !u.alert)exposed=true;
     }
     if(!c.crew.length){endChase(c,false);return}
+    updateWaves(c,dt);
     c.lock=clamp(c.lock+dt*(exposed?.28:-.46),0,1);
     if(c.lock>=1)endChase(c,true);
 }
 function showPatrol(){
-    patrolRoot.visible=true;
+    patrolRoot.visible=true;drawCordon(cityPatrol);
     const c=cityPatrol;
     if(lookBack)rearCamera();
     for(const u of c.units)if(u.at.distanceToSquared(camera.position)<11)u.model.visible=false;
@@ -194,6 +195,15 @@ function cityRadar(w,h,x,y,radius){
         const active=c.crew.includes(u);
         g.fillStyle=active?'#ff3b5f':'#88bcff';g.beginPath();
         g.arc(x+Math.sin(a)*d,y-Math.cos(a)*d,active?4:2.7,0,Math.PI*2);g.fill();
+    }
+    if(c.barrier){
+        const b=c.barrier;
+        g.save();g.translate(x,y);g.rotate(-yaw);
+        const dx=(b.at.x-pos.x)*radius/245,dz=(b.at.z-pos.z)*radius/245;
+        const k=Math.min(1,(radius-5)/Math.hypot(dx,dz));
+        g.translate(dx*k,dz*k);g.rotate(b.heading);
+        g.fillStyle='#ffae3e';g.fillRect(-6,-1.5,12,3);
+        g.restore();
     }
     if(c.target){
         const rel=hudDelta.copy(c.target.at).sub(pos),angle=Math.atan2(rel.x,-rel.z)-yaw;

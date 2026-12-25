@@ -48,11 +48,15 @@ with sync_playwright() as pw:
     page.evaluate('reset();pos.y=300')
     touch('Start', (1, 146, 265), gas)
     page.evaluate('step(2)')
+    # Chromium can coalesce pointermove events. Let both thumbs reach their
+    # targets before advancing the simulation independently of the compositor.
     touch('Move', (1, 202, 241), drift)
+    page.wait_for_function("turn>0 && lift>0 && pedals.has('drift')", polling=16, timeout=5000)
     page.evaluate('step(.7)')
     assert page.evaluate("""turn>0 && lift>0 && pedals.has('drift') && !pedals.has('gas')
         && motion.meters>=slideGoal && originX===146 && originY===265""")
     touch('Move', (1, 146, 265), gas)
+    page.wait_for_function("turn===0 && lift===0 && pedals.has('gas')", polling=16, timeout=5000)
     page.evaluate('step(.2)')
     assert page.evaluate("motion.burst>0 && career.credits>20 && pedals.has('gas') && !pedals.has('drift')")
     touch('End')
@@ -60,6 +64,7 @@ with sync_playwright() as pw:
     touch('Start', (1, 357, 198), drift)
     assert page.evaluate('originX===357 && originY===198')
     touch('Move', (1, 295, 198), drift)
+    page.wait_for_function("turn<0 && pedals.has('drift')", polling=16, timeout=5000)
     page.evaluate('step(.7)')
     touch('Cancel')
     page.evaluate('step(.1)')

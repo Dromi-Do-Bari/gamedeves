@@ -108,19 +108,14 @@ function pilot(dt){
     motion.lateral=(side*ca-speed*sa)*Math.exp(-grip*dt);
     speed=speed*ca+side*sa;
     motion.vertical=damp(motion.vertical,climb*(35+8*career.vertical),9*mass,dt);
-    const y=clamp(pos.y+motion.vertical*dt,9,310);
-    if(safe(pos.x,y,pos.z))pos.y=y;
-    else{damage(Math.abs(motion.vertical),pos);motion.vertical=0}
-    if(y===9||y===310)motion.vertical=0;
     const s=Math.sin(yaw),c=Math.cos(yaw);
-    let vx=s*speed+c*motion.lateral, vz=-c*speed+s*motion.lateral;
-    // Resolve each surface normal separately, preserving tangential travel.
-    if(safe(pos.x+vx*dt,pos.y,pos.z))pos.x+=vx*dt;
-    else{damage(Math.abs(vx),pos);vx*=-.12;vz*=.96}
-    if(safe(pos.x,pos.y,pos.z+vz*dt))pos.z+=vz*dt;
-    else{damage(Math.abs(vz),pos);vz*=-.12;vx*=.96}
-    speed=s*vx-c*vz;
-    motion.lateral=c*vx+s*vz;
+    const v=worldVelocity.set(s*speed+c*motion.lateral,motion.vertical,-c*speed+s*motion.lateral);
+    pos.addScaledVector(v,dt);
+    resolveBuildings(pos,v,yaw);
+    pos.y=clamp(pos.y,9,310);
+    motion.vertical=pos.y===9||pos.y===310?0:v.y;
+    speed=s*v.x-c*v.z;
+    motion.lateral=c*v.x+s*v.z;
     if(Math.abs(speed)<.001)speed=0;
     motion.slip=Math.atan2(motion.lateral,Math.max(1,Math.abs(speed)));
     if(motion.held && !motion.broken && slide>.6 && Math.abs(motion.slip)>.28 && speed>11){
@@ -139,4 +134,58 @@ function advance(seconds){
         remainder-=tick;time+=tick;
         move(tick);
     }
+}
+
+// Three overlapping rounded sections follow the heading, including in drift.
+// Their radii sit just inside the decorative wing tips. At 120 Hz a section
+// travels less than its diameter even with a fully upgraded engine and burst.
+const hullSections=[
+    [1.50,1.18,.43],[0,1.37,.78],[-1.28,1.45,.58]
+];
+const hitPoint=new T.Vector3(),worldVelocity=new T.Vector3();
+function resolveBuildings(p,v,angle,player=true){
+    const sn=Math.sin(angle),cs=Math.cos(angle);
+    const extra=player && career.body===2?.18:0;
+    let hardest=0;
+    for(let pass=0;pass<3;pass++){
+        let moved=false;
+        for(let k=0;k<hullSections.length;k++){
+            const part=hullSections[k],radius=part[1]+extra;
+            let x=p.x+sn*part[0],z=p.z-cs*part[0];
+            const walls=solidsAt(x,z);
+            for(let i=0;i<walls.length;i++){
+                const w=walls[i],h=p.y-w.y;
+                const depthY=part[2]+w.ry-Math.abs(h);
+                if(depthY<=0 || Math.abs(x-w.x)>=w.rx+radius || Math.abs(z-w.z)>=w.rz+radius)continue;
+                const dx=x-clamp(x,w.x-w.rx,w.x+w.rx),dz=z-clamp(z,w.z-w.rz,w.z+w.rz);
+                const d2=dx*dx+dz*dz;
+                if(d2>=radius*radius)continue;
+                const dist=Math.sqrt(d2);
+                let nx=0,ny=0,nz=0,depth=radius-dist;
+                if(dist>1e-8){nx=dx/dist;nz=dz/dist}
+                else{
+                    // A loaded pose or a police impulse can start inside a solid.
+                    const ax=w.rx-Math.abs(x-w.x),az=w.rz-Math.abs(z-w.z);
+                    if(ax<az){nx=x<w.x?-1:1;depth+=ax}
+                    else{nz=z<w.z?-1:1;depth+=az}
+                }
+                if(depthY<depth){nx=nz=0;ny=h<0?-1:1;depth=depthY}
+                depth+=.0001;
+                p.x+=nx*depth;p.y+=ny*depth;p.z+=nz*depth;
+                x+=nx*depth;z+=nz*depth;moved=true;
+                const closing=-(nx*v.x+ny*v.y+nz*v.z);
+                if(closing<=0)continue;
+                if(closing>hardest){
+                    hardest=closing;
+                    hitPoint.set(x-nx*radius,p.y-ny*part[2],z-nz*radius);
+                }
+                // Do not drain speed along the wall or punish a rotating nose.
+                const impulse=closing*(closing>10?1.12:1);
+                v.x+=nx*impulse;v.y+=ny*impulse;v.z+=nz*impulse;
+            }
+        }
+        if(!moved)break;
+    }
+    if(player && hardest>6)damage(hardest,hitPoint);
+    return hardest;
 }

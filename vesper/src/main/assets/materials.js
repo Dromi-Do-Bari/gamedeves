@@ -11,7 +11,7 @@ function makeNoise(){
 }
 const wetUniforms={...surfaceUniforms,
     impactOrigin:{value:new T.Vector3()},blast:{value:0},
-    clock:{value:0},grit:{value:makeNoise()},
+    lightweight:{value:false},clock:{value:0},grit:{value:makeNoise()},
     mirror:{value:null},mirrorLevel:{value:.5},mirrorVP:{value:new T.Matrix4()},inMirror:{value:false},reflecting:{value:false}
 };
 const atmosphere=climateGLSL+`
@@ -83,7 +83,7 @@ const towers=new T.InstancedMesh(geo,new T.ShaderMaterial({
  uniform sampler2D towers,arcade,neon,mirror;
  uniform mat4 mirrorVP;
  uniform float mirrorLevel;
- uniform bool inMirror,reflecting;
+ uniform bool inMirror,reflecting,lightweight;
  vec2 panelUV(vec2 uv,vec2 quadrant){
     return (clamp(uv,.004,.996)+quadrant)*.5;
  }
@@ -102,6 +102,10 @@ const towers=new T.InstancedMesh(geo,new T.ShaderMaterial({
     vec2 rip=p.xz*vec2(.024,.043)+clock*.003;
     float wave=grain(rip)+.45*grain(rip*4.2)-.72;
     vec3 rv=reflect(view,vec3(0.,1.,0.));
+    if(lightweight){
+        // The small buffer cannot resolve distant ripples or reflected windows.
+        return haze(rv)*(.28+.17*water+.18*wave+.19*(1.-abs(view.y)))+vec3(.012,.026,.037);
+    }
     vec3 env=environment(rv,p)*.76+haze(rv)*.4;
     vec4 q=mirrorVP*vec4(p.x,mirrorLevel,p.z,1.);
     vec2 at=q.xy/q.w*.5+.5;
@@ -142,7 +146,7 @@ const towers=new T.InstancedMesh(geo,new T.ShaderMaterial({
         c*=1.08+.035*sin(uv.y*970.-clock*7.);
     }else if(s.a>2.5){
         c=shopWindow(lateral/16.7+2.,localPos.y/4.56+.5);
-        c+=environment(rv,p)*(.095+.23*fr);
+        if(!lightweight)c+=environment(rv,p)*(.095+.23*fr);
         c*=1.-.54*smoothstep(70.,265.,dist);
     }else if(s.a>1.5){
         c=wet(view,1.,dist);
@@ -164,7 +168,7 @@ const towers=new T.InstancedMesh(geo,new T.ShaderMaterial({
         float mask=smoothstep(.24,1.15,min(edge,yEdge));
         vec3 light=vec3(.95,.83,.76)+seed*vec3(.1,.22,.33);
         vec3 pane=room*mix(vec3(.48,.62,.78),light,windows)*(.62+.52*seed);
-        if(dist<350.){
+        if(dist<(lightweight?78.:350.)){
             vec3 env=mix(environment(rv,p)*.58,haze(rv),smoothstep(.08,.38,rv.y));
             pane+=env*(.16+.61*fr)*(1.-windows*.6);
         }

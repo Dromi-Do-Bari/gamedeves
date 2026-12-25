@@ -74,16 +74,17 @@ function drawPass(material,input,out,x=0,y=0){
     renderer.render(passScene,screenCamera);
 }
 function sizeTargets(){
-    const cap=[1320,900,1750,2020][quality];
+    const cap=[1080,760,1536,1920][quality];
     const factor=Math.min(devicePixelRatio*(quality===3?1.55:quality===2?1.35:1),cap/width,Math.sqrt(cap*cap*.57/width/height))*scale;
     const w=Math.round(width*factor),h=Math.round(height*factor);
+    repack=true;
     renderer.setSize(w,h,false);
     air.setSize(quality===3?Math.ceil(w/4):1,quality===3?Math.ceil(h/4):1);
     if(quality===3 && !colorFrame.depthTexture)colorFrame.depthTexture=new T.DepthTexture(1,1,T.UnsignedIntType);
     if(quality!==3 && colorFrame.depthTexture){
         colorFrame.dispose();colorFrame.depthTexture=null;
     }
-    colorFrame.samples=quality>=2?Math.min(renderer.capabilities.maxSamples,4):0;
+    colorFrame.samples=quality>=2?Math.min(renderer.capabilities.maxSamples,quality===3?4:2):0;
     colorFrame.setSize(quality===1?1:w,quality===1?1:h);
     for(const rt of [softA,softB])rt.setSize(Math.ceil(w/4),Math.ceil(h/4));
     const ratio=quality===3?.68:.45;
@@ -97,6 +98,7 @@ function sizeTargets(){
     $('quality').textContent='Графика · '+presets[quality];
 }
 $('quality').onclick=()=>{
+    steadyFrames=0;
     quality=(quality+1)%presets.length;cell='';scale=1;frameCount=frameSum=0;
     try{localStorage.vesperQuality=quality}catch(e){}
     sizeTargets();
@@ -127,28 +129,38 @@ function drawReflection(){
     wetUniforms.mirror.value=reflection.texture;
     sky.position.copy(camera.position);
 }
+// Adapt only the automatic preset. Use shorter downshift and longer recovery
+// windows to avoid oscillation when the phone is thermally constrained.
+let steadyFrames=0;
+function lean(){return quality===1 || quality===0 && scale<=.7}
+function adaptQuality(dt){
+    if(quality!==0 || dt<=0 || paused)return;
+    frameSum+=Math.min(.1,dt);frameCount++;
+    if(frameCount<20)return;
+    const mean=frameSum/frameCount;
+    steadyFrames=mean<.024?steadyFrames+frameCount:0;
+    let next=scale;
+    if(mean>.039)next=Math.max(.56,scale-(mean>.056?.20:.10));
+    else if(steadyFrames>=120){next=Math.min(1,scale+.06);steadyFrames=0}
+    if(next!==scale){scale=next;sizeTargets()}
+    frameCount=frameSum=0;
+}
 function renderCity(dt){
     forecast(dt);
     const rush=clamp((groundSpeed()-49)/110+(motion.burst>0?.62:0)+motion.slide*.12,0,1);
     compose.uniforms.rush.value=damp(compose.uniforms.rush.value,rush,9,dt);
-    if(quality===0 && dt>0){
-        frameSum+=Math.min(.1,dt);frameCount++;
-        if(frameCount>=72){
-            const mean=frameSum/frameCount;
-            const next=clamp(scale+(mean>.031?-.12:mean<.018?.06:0),.68,1);
-            if(next!==scale){scale=next;sizeTargets()}
-            frameCount=frameSum=0;
-        }
-    }
+    adaptQuality(dt);
+    packCity();
+    wetUniforms.lightweight.value=lean();
     wetUniforms.clock.value=time;
     updateRain();
     wetUniforms.reflecting.value=quality>=2;
     if(quality===3)sunlightPass();
     if(quality>=2)drawReflection();
-    renderer.setRenderTarget(quality===1?null:colorFrame);
+    renderer.setRenderTarget(lean()?null:colorFrame);
     renderer.render(scene,camera);
     if(quality===3)scatter();
-    if(quality!==1){
+    if(!lean()){
         drawPass(extract,colorFrame,softA,1/colorFrame.width,1/colorFrame.height);
         drawPass(blur,softA,softB,1/softA.width,0);
         drawPass(blur,softB,softA,0,1/softB.height);

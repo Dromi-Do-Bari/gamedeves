@@ -154,16 +154,23 @@ lamps.frustumCulled=false;scene.add(lamps);
 const lampTints=[new T.Color(brakeRed),new T.Color(lampWhite)];
 let lampCount=0;
 const streetForward=new T.Vector3();
+const trafficView=new T.Frustum(),trafficSphere=new T.Sphere();
+function inView(x,y,z,r){
+    // Retain reflected traffic for the two presets with a second camera.
+    if(observing || quality>=2)return !behindView(x,z,r);
+    trafficSphere.center.set(x,y,z);trafficSphere.radius=r;
+    return trafficView.intersectsSphere(trafficSphere);
+}
 // A vertical reflection keeps the same horizontal heading. Only trim instances
 // behind both cameras, and keep the full circle when looking up or down.
 function behindView(x,z,margin){
     return (x-camera.position.x)*streetForward.x+(z-camera.position.z)*streetForward.z < -margin;
 }
 function transitVehicle(id,x,y,z,along,dir,paint,street=false){
-    if(behindView(x,z,9))return;
+    if(!inView(x,y,z,9))return;
     const d=Math.hypot(camera.position.x-x,camera.position.y-y,camera.position.z-z);
-    if(d>(quality===1?260:405))return;
-    const far=d>(quality===1?69:quality===3?189:120);
+    if(d>(lean()?245:quality===0?335:405))return;
+    const far=d>(lean()?48:quality===0?79:quality===3?155:110);
     const heading=along?(dir>0?0:Math.PI):dir*Math.PI/2;
     const size=street?.77:1;
     const mesh=far?smallVehicle:fleet[id];
@@ -185,10 +192,11 @@ function transitVehicle(id,x,y,z,along,dir,paint,street=false){
 function vehicles(){
     for(const m of townsfolk)m.count=0;
     camera.getWorldDirection(streetForward);
+    trafficView.setFromProjectionMatrix(matrix.multiplyMatrices(camera.projectionMatrix,camera.matrixWorldInverse));
     if(Math.abs(streetForward.y)>.24)streetForward.set(0,0,0);
     lampCount=skids.count=0;
     const cx=Math.floor(camera.position.x/100),cz=Math.floor(camera.position.z/100);
-    const radius=quality===1?2:4;
+    const radius=lean()?2:quality===0?3:4;
     for(let along=0;along<2;along++){
         const axis=along?camera.position.x:camera.position.z;
         const base=along?camera.position.z:camera.position.x;
@@ -206,6 +214,7 @@ function vehicles(){
                 const total=quality===1?1:3;
                 for(let k=0;k<total;k++){
                     const u=v+(k===0?0:k===1?spacing:-spacing);
+                    if(Math.abs(u-base)>415)continue;
                     const x=along?path:u,z=along?u:path;
                     const y=[19,34,64,88][Math.floor(j/2)]+along*9;
                     const proximity=Math.max(0,1-((x-pos.x)**2+(z-pos.z)**2)/1024);

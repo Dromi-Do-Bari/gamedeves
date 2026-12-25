@@ -112,7 +112,8 @@ function cockpit(w,h){
         g.strokeStyle='rgba(255,60,55,'+Math.max(hit,c.lock*.55)+')';g.lineWidth=16;g.strokeRect(0,0,w,h);
     }
     if(active){
-        const lost=Math.min(...c.crew.map(u=>u.lost));
+        const lost=c.lost;
+        markCordon(c,w,h);
         const l=Math.min(170,w*.24),y=h*.237;
         g.fillStyle='#061320db';g.fillRect(w*.04-4,y-15,l+8,29);
         g.fillStyle=lost?'#7bffe0':'#ffb8a7';g.font='800 11px system-ui';g.textAlign='left';
@@ -135,10 +136,13 @@ function cockpit(w,h){
     const signal=$('signal');
     signal.classList.toggle('wanted',active);
     const nearby=c.nearest && c.range<175;
-    signal.innerHTML=active?'<small>ПОГОНЯ　×'+c.crew.length+'</small>'+Math.floor(c.duration)+' с　·　'+Math.round(c.range)+' м':
+    const status=active?'<small>ВОЛНА '+c.wave+' / 3　·　×'+c.crew.length+'</small>'+waves[c.wave-1].name.toUpperCase():
         c.rest?'<small>ОТБОЙ</small>'+Math.ceil(c.rest)+' с':
         nearby?'<small>ПАТРУЛЬ　'+Math.round(c.range)+' м</small>ЛИМИТ　150':'<small>'+activeHull().name.toUpperCase()+'　'+activeHull().kg+' кг</small>'+career.credits+' кр.';
-    $('info').innerHTML='<small>ВЫСОТА '+Math.round(pos.y)+' М</small><strong>'+(speed<-.1?'R  ':'')+Math.round(groundSpeed()*3.6)+'</strong> км/ч';
+    if(signal.innerHTML!==status)signal.innerHTML=status;
+    const info='<small>ВЫСОТА '+Math.round(pos.y)+' М</small><strong>'+(speed<-.1?'R  ':'')+Math.round(groundSpeed()*3.6)+'</strong> км/ч';
+    if($('info').innerHTML!==info)$('info').innerHTML=info;
     $('drift').classList.toggle('ready',ready);
-    $('driftTip').textContent=motion.broken?'Отпусти и повтори':ready?'Рывок · отпусти':motion.held?'До рывка  '+Math.ceil(slideGoal-motion.meters)+' м':'Держи в повороте';
+    const tip=motion.broken?'Отпусти и повтори':ready?'Рывок · отпусти':motion.held?'До рывка  '+Math.ceil(slideGoal-motion.meters)+' м':'Держи в повороте';
+    if($('driftTip').textContent!==tip)$('driftTip').textContent=tip;
 }
