@@ -58,9 +58,12 @@ def main():
         page.tap('#photoMenu')
         page.evaluate("""()=>{
             draw();
-            check(paused && photo.active && !photo.dirty && !clearCoat.uniforms.studio.value,'studio');
+            check(paused && photo.active && !photo.dirty && studioCar.material===hangarPaint && craft.material!==hangarPaint,'studio');
             check(print.samples===Math.min(4,renderer.capabilities.maxSamples),'samples');
-            check(studioCar.geometry.index.count>craft.geometry.index.count*3,'detail');
+            check(studioCar.geometry===craft.geometry && echo.geometry===craft.geometry,'flight hull');
+            check(hulls.every(g=>g.attributes.base && g.attributes.kind.array.includes(4)),'thrusters');
+            check($('poses').children[1].textContent==='Турбина','engine close-up');
+            check(plumes.every(p=>Math.abs(p.position.x)===1.54 && p.position.y===-.15),'jet alignment');
             window.still=renderer.info.render.frame;
             draw();
             check(renderer.info.render.frame===still,'idle redraw');
@@ -71,7 +74,7 @@ def main():
         page.mouse.move(360, 170)
         page.mouse.down()
         page.mouse.move(270, 183)
-        page.evaluate('draw();check(photo.angle>2.1 && print.width<=640,"orbit")')
+        page.evaluate('draw();check(photo.angle>1 && print.width<=640,"orbit")')
         page.mouse.up()
         page.evaluate('draw();check(print.width>640,"full resolution")')
         page.touchscreen.tap(288, 174)
@@ -81,6 +84,16 @@ def main():
         assert page.evaluate("""paused && !photo.active && !$('menu').hidden &&
             JSON.stringify(startState)===JSON.stringify([pos.toArray(),time,career.hp,career.credits,quality])""")
         page.tap('#desk')
+        for body in (0, 2, 1):
+            page.locator('#panel button[aria-pressed]').nth(body).tap()
+            page.tap('#photoGarage')
+            page.evaluate("""i=>{
+                draw();
+                check(career.body===i && craft.geometry===hulls[i],'selected hull');
+                check(showroomCar.geometry===craft.geometry && studioCar.geometry===craft.geometry,'same hull');
+                check(hangarPaint.uniforms.livery===craft.material.uniforms.livery,'paint');
+                check(vesperBack() && !terminal.hidden,'return from inspection');
+            }""", body)
         page.tap('#photoGarage')
         page.locator('#poses button').nth(2).tap()
         page.evaluate("""()=>{

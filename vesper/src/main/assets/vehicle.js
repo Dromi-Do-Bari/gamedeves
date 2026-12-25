@@ -221,13 +221,10 @@ function buildCar(body=1,distant=false){
     });
     return new T.Mesh(geometry,material);
 }
-const patrolDesign=buildCar();
-const patrolHulls=[null,patrolDesign.geometry,buildCar(2).geometry];
-const hulls=bodies.map((_,i)=>sportsHull(i));
-const craft=new T.Mesh(hulls[1],clearCoat);
+const craft=buildCar();
 craft.scale.setScalar(.81);
 scene.add(craft);
-
+const hulls=bodies.map((_,i)=>i===1?craft.geometry:buildCar(i).geometry);
 function fitBody(){
     craft.geometry=hulls[career.body];
     craft.material.uniforms.livery.value.fromArray(activeHull().color);
@@ -246,7 +243,7 @@ for(const side of [-1,1]){
             #include <colorspace_fragment>
         }`
     }));
-    exhaust.rotation.x=Math.PI*.5;exhaust.position.set(side*1.345,-.272,3.49);
+    exhaust.rotation.x=Math.PI*.5;exhaust.position.set(side*1.54,-.15,3.3);
     plumes.push(exhaust);craft.add(exhaust);
 }
 // Three soft lights in one transparent draw, attached to the rear fascia.
@@ -254,7 +251,7 @@ const lampsGeo=new T.BufferGeometry();
 const lampOffsets=[],quads=[],lampFaces=[];
 for(let i=0;i<3;i++){
     for(let k=0;k<4;k++){
-        lampOffsets.push(i===2?0:(2*i-1)*1.345,i===2?.165:-.272,i===2?3.5:3.58);
+        lampOffsets.push(i===2?0:(2*i-1)*1.54,i===2?.31:-.15,i===2?3.23:3.32);
         quads.push(k&1?1:-1,k&2?1:-1);
     }
     const p=i*4;lampFaces.push(p,p+1,p+2,p+2,p+1,p+3);
@@ -263,7 +260,7 @@ lampsGeo.setIndex(lampFaces);
 lampsGeo.setAttribute('position',new T.Float32BufferAttribute(lampOffsets,3));
 lampsGeo.setAttribute('uv',new T.Float32BufferAttribute(quads,2));
 const wakeLight=new T.Mesh(lampsGeo,new T.ShaderMaterial({
-    uniforms:clearCoat.uniforms,transparent:true,depthWrite:false,blending:T.AdditiveBlending,
+    uniforms:craft.material.uniforms,transparent:true,depthWrite:false,blending:T.AdditiveBlending,
     vertexShader:`
     varying vec2 offset;varying float stopLight,face;
     void main(){
@@ -285,7 +282,7 @@ const wakeLight=new T.Mesh(lampsGeo,new T.ShaderMaterial({
     }`
 }));
 craft.add(wakeLight);
-let chase=true,boom=9.35,viewYaw=0,viewPitch=-.105,followSnap=true;
+let chase=true,boom=10.4,viewYaw=0,viewPitch=-.105,followSnap=true;
 try{chase=localStorage.vesperView!=='cockpit'}catch(e){}
 function setView(value){
     chase=value;followSnap=true;
@@ -311,7 +308,7 @@ function followCamera(delta){
     craft.material.uniforms.power.value=power;
     for(const plume of plumes){
         plume.scale.y=.25+power*(1.9+.08*Math.sin(time*35));
-        plume.position.z=3.49+plume.scale.y*.5;
+        plume.position.z=3.28+plume.scale.y*.5;
     }
     craft.material.uniforms.braking.value=(pedals.has('brake')||keys.KeyS)?1:0;
     camera.rotation.set(viewPitch+hit+motion.nose*.11,-viewYaw,motion.bank*(chase?.09:.26)+hit,'YXZ');
@@ -319,8 +316,8 @@ function followCamera(delta){
     craft.visible=false;
     if(chase){
         // Retract on obstruction immediately. Ease back out once the path is clear.
-        direction.set(0,.14,1).normalize().applyEuler(camera.rotation);
-        let target=9.35+v*.016+motion.slide*1.67;
+        direction.set(0,.168,1).normalize().applyEuler(camera.rotation);
+        let target=10.4+v*.022+motion.slide*2.25;
         const p=vehiclePose;
         for(let d=.6;d<=target;d+=.6){
             if(!safe(p.x+direction.x*d,p.y+direction.y*d,p.z+direction.z*d)){target=d-.55;break}

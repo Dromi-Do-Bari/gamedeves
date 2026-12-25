@@ -66,7 +66,7 @@ function showroom(){
         showroomScene=new T.Scene();
         showroomScene.background=new T.Color(0x0b1725);
         showroomCamera=new T.PerspectiveCamera(33,1,.1,80);
-        showroomCar=new T.Mesh(craft.geometry,craft.material);
+        showroomCar=new T.Mesh(craft.geometry,hangarPaint);
         showroomScene.add(showroomCar);
         const deck=new T.GridHelper(40,40,0x245455,0x183342);
         deck.position.y=-1;showroomScene.add(deck);
@@ -84,9 +84,7 @@ function showroom(){
     const sw=Math.min(size.x,Math.floor(size.y*w/h)),sh=Math.round(sw*h/w);
     renderer.setRenderTarget(null);
     renderer.setViewport(0,0,sw,sh);
-    clearCoat.uniforms.studio.value=true;
     renderer.render(showroomScene,showroomCamera);
-    clearCoat.uniforms.studio.value=false;
     map.getContext('2d').drawImage(renderer.domElement,0,size.y-sh,sw,sh,0,0,map.width,map.height);
     renderer.setViewport(0,0,size.x,size.y);
 }
