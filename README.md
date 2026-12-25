@@ -1,21 +1,23 @@
-# Orbit Tap
+# gamedeves
 
-[Скачать APK](https://raw.githubusercontent.com/Dromi-Do-Bari/gamedeves/d35ff15e28cbf252fdc5a0b257e843df6cdacd05/OrbitTap-0.1.0.apk) · [Релизы](https://github.com/Dromi-Do-Bari/gamedeves/releases/latest)
+Две самостоятельные Android-игры. Их можно установить одновременно.
 
-Аркада для Android 6.0 и новее. Коснитесь экрана, чтобы начать. Каждое следующее касание переключает орбиту. Обходите красные препятствия, чтобы заработать очки. Скорость постепенно растёт. Рекорд сохраняется на устройстве.
+## Vesper · 0.2.0
 
-Игра работает без сети и не запрашивает разрешений.
+[Скачать Vesper](https://raw.githubusercontent.com/Dromi-Do-Bari/gamedeves/65cfacc482ee2ce47be2b3393b4d6f2f3e8c1c3a/Vesper-0.2.0.apk) · [Релиз](https://github.com/Dromi-Do-Bari/gamedeves/releases/tag/vesper-v0.2.0)
 
-## Сборка
+![Ночная панорама Призмы](vesper/preview.jpg)
 
-Откройте каталог проекта в Android Studio с JDK 17 и Android SDK 35. Выполните `./gradlew assembleDebug`. Установочный файл появится в `app/build/outputs/apk/debug/app-debug.apk`.
+Исследуйте ночной город в свободном полёте. Левый стик управляет тягой и поворотом, стрелки справа меняют высоту. Проведите по центру экрана вверх или вниз, чтобы осмотреться. Удерживайте стик прямо, чтобы пройти первое кольцо. На радаре жёлтая точка указывает цель, розовым отмечены высокие здания.
 
-Для выпуска обновлений используйте тот же ключ подписи и увеличивайте versionCode. Ключ хранится отдельно от репозитория.
+Город состоит из кварталов по 100 м. Вокруг пилота генерируется участок 15 × 15 кварталов. Координаты и код города определяют вид каждого здания. Пауза сохраняет позицию и маршрут. «Новый город» сбрасывает прогресс после подтверждения.
 
-## Проверка игровой логики
+Нужны Android 6.0+, OpenGL ES 3 и Android System WebView с WebGL 2. Сеть не требуется. В комплекте Three.js r169 под лицензией MIT.
 
-```sh
-mkdir -p build/tests
-javac -d build/tests tests/RoundTest.java app/src/main/java/Round.java
-java -cp build/tests io.github.dromidobari.orbittap.RoundTest
-```
+Для сборки с JDK 17 и Android SDK 35 выполните . Для проверки сцены на компьютере запустите  и откройте http://127.0.0.1:8765. Управление WASD, высота Q/E, пауза Esc.
+
+## Orbit Tap · 0.1.0
+
+[Релиз мини-игры](https://github.com/Dromi-Do-Bari/gamedeves/releases/tag/v0.1.0) · [Управление и сборка](app/README.md)
+
+Переключайтесь между орбитами одним касанием и обходите красные препятствия.

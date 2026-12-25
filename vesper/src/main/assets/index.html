@@ -1,0 +1,32 @@
+<!doctype html><html lang="ru"><meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,user-scalable=no,viewport-fit=cover">
+<link rel="icon" href="data:,"><title>Vesper</title>
+<style>
+*{box-sizing:border-box;touch-action:none;user-select:none;-webkit-tap-highlight-color:transparent}
+body{margin:0;overflow:hidden;background:#080919;color:white;font:600 clamp(11px,1.55vw,16px) system-ui;letter-spacing:1px}
+#scene,#hud{position:absolute;inset:0;width:100%;height:100%;pointer-events:none}
+header,footer{position:absolute;left:4%;right:4%;display:flex;align-items:center;justify-content:space-between;text-shadow:0 2px 6px #020415}
+header{top:5%}footer{bottom:6%;pointer-events:none}
+small{display:block;color:#81fff1;letter-spacing:2px;font: bold .76em monospace;margin-bottom:4px}
+b{font-size:1.55em;letter-spacing:3px;font-style:italic}
+button,#stick{pointer-events:auto;color:white;background:#09102888;border:1px solid #90e7ff70;border-radius:12px;padding:12px;font:inherit;letter-spacing:1px}
+#stick{width:26vmin;height:26vmin;border-radius:50%;display:grid;place-items:center;background:radial-gradient(circle,#05132844,#10193499)}
+#knob{width:45%;height:45%;border:2px solid #92fff8;background:#4ffffe40;border-radius:50%;box-shadow:0 0 18px #00d9ff55}
+#lift button{display:block;margin-top:8px;font-size:1.6em;width:16vmin;height:13vmin;padding:0}
+button:active{background:#228f9d}
+#menu{position:absolute;inset:0;background:#060a1dda;text-align:center;display:flex;flex-direction:column;justify-content:center;align-items:center;gap:12px}
+#menu[hidden]{display:none}
+h1,p{margin:0}p{line-height:1.8;color:#cedaf6}
+#resume{background:#82ffec;color:#08102b}
+#info{text-align:center;background:#03081d9c;padding:9px 16px;border-bottom:2px solid #74ffef}
+</style>
+<canvas id="scene"></canvas><canvas id="hud"></canvas>
+<header><div><small>V E S P E R</small><b id="district"></b></div>
+<div id="route"></div><button id="pause">II</button></header>
+<footer><div id="stick"><div id="knob"></div></div><div id="info"></div>
+<div id="lift"><button id="up">▲</button><button id="down">▼</button></div></footer>
+<div id="menu" hidden><h1>VESPER</h1><p id="status"></p>
+<p>Левый стик — тяга и поворот · ▲ ▼ — высота<br>Пролетайте через кольца или исследуйте город свободно.<br>Обзор — проведите по экрану вверх или вниз. Клавиатура — WASD и Q / E</p>
+<div><button id="resume">Продолжить</button> <button id="next">Новый город</button></div></div>
+<script>if (!document.createElement('canvas').getContext('webgl2')) {document.body.innerHTML="<p style=padding:10%>Для полёта нужен WebGL 2. Обновите Android System WebView и перезапустите игру.</p>";}</script><script src="three.min.js"></script><script src="world.js"></script><script src="flight.js"></script>
+</html>
