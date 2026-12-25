@@ -4,7 +4,7 @@ const surfaces=['asphalt_02','concrete_panels','concrete_pavement_02','metal_pla
 const surfaceUniforms={...climate,...artwork,
     detail:{value:false},texReady:{value:false},albedo:{value:null},bumps:{value:null},
     sunDepth:{value:null},sunVP:{value:new T.Matrix4()},lampOrigin:{value:new T.Vector3()},
-    lampAxis:{value:new T.Vector3()}
+    lampAxis:{value:new T.Vector3()},sirenPos:{value:new T.Vector3()},sirenTint:{value:new T.Vector3()}
 };
 let surfaceLoad=null;
 function surfaceArray(bytes){
@@ -106,7 +106,12 @@ const lightingGLSL=`
 uniform bool detail;
 uniform mat4 sunVP;
 uniform sampler2D sunDepth;
-uniform vec3 lampOrigin,lampAxis;
+uniform vec3 lampOrigin,lampAxis,sirenPos,sirenTint;
+vec3 patrolFlash(vec3 p,vec3 normal){
+    vec3 ray=sirenPos-p;
+    float d2=dot(ray,ray);
+    return sirenTint*(.08+.8*max(0.,dot(normal,ray*inversesqrt(d2+.0001))))/(1.+.014*d2);
+}
 float lightAt(vec3 world){
     vec3 loc=(sunVP*vec4(world,1.)).xyz*.5+.5;
     float edge=max(abs(loc.x-.5),abs(loc.y-.5));

@@ -6,6 +6,7 @@ with sync_playwright() as p:
  errors=[]
  t.on('pageerror',lambda e: errors.append(str(e)))
  t.goto(os.getenv('VESPER_URL','http://127.0.0.1:8765/'))
+ t.evaluate("freeFlight()")
  t.wait_for_function('window.suspendFlight && cell!=""',timeout=45000)
  c=t.context.new_cdp_session(t)
  def touch(kind,points):
@@ -34,10 +35,10 @@ with sync_playwright() as p:
  }"""))
  touch('End',[])
  print(t.evaluate("""()=>{
- suspendFlight();let before=localStorage.vesper1;
+ suspendFlight();let before=localStorage.vesper2;
  toggleRace();elapsed=38.6;
  for(const ring of course){pos.fromArray(ring);move(0)}
- if(!paused||flight||best!==38.6||before!==localStorage.vesper1)throw Error('finish');
+ if(!paused||flight||best!==38.6||before!==localStorage.vesper2)throw Error('finish');
  return $('status').textContent
  }"""))
  assert not errors,errors

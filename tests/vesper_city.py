@@ -16,14 +16,14 @@ def main():
             if(!localStorage.vesperQuality)localStorage.vesperQuality='2';''')
         page.goto(os.getenv('VESPER_URL', 'http://127.0.0.1:8765/'))
         page.evaluate("""()=>{
-            career.job=offersAt(pos,yaw)[1];
-            career.job.loaded=true;
+            freeFlight();
+            career.credits=125;
             speed=18;
             suspendFlight();
             if($('quality').textContent!=='Графика · Средняя' || surfaceUniforms.detail.value)
                 throw Error('Legacy quality');
             if($('resume').getBoundingClientRect().bottom>innerHeight)throw Error('Pause menu');
-            window.before=localStorage.vesper1;
+            window.before=localStorage.vesper2;
         }""")
         assert not textures
         page.wait_for_function('loadedArt.size===5', polling=100, timeout=60000)
@@ -80,7 +80,7 @@ def main():
         page.tap('#leaveStreet')
         page.evaluate("""()=>{
             save();
-            if(observing || paused || speed!==18 || before!==localStorage.vesper1)throw Error('Resume');
+            if(observing || paused || speed!==18 || before!==localStorage.vesper2)throw Error('Resume');
             suspendFlight();$('quality').click();
             if(quality || surfaceUniforms.albedo.value || surfaceUniforms.sunDepth.value)
                 throw Error('Graphics reset');
@@ -93,9 +93,9 @@ def main():
             return surfaceUniforms.sunDepth.value!==null && !renderer.getContext().getError();
         }""")
         page.reload()
-        assert page.evaluate('quality===3 && career.job.loaded && !observing && weather===2 && climate.rainfall.value===1')
+        assert page.evaluate('quality===3 && career.credits===125 && !observing && weather===2 && climate.rainfall.value===1')
         assert not errors, errors[:2]
-        print('OK: 0.5 migration, local materials, lighting, rain, fog, crowd, six vehicle models, cameras, cargo')
+        print('OK: 0.5 migration, local materials, lighting, rain, fog, crowd, six vehicle models, cameras, credits')
         browser.close()
 
 

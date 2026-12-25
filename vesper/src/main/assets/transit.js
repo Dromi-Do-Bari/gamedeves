@@ -160,6 +160,7 @@ function behindView(x,z,margin){
     return (x-camera.position.x)*streetForward.x+(z-camera.position.z)*streetForward.z < -margin;
 }
 function transitVehicle(id,x,y,z,along,dir,paint,street=false){
+    if(run && !street && Math.abs(y-pos.y)<12 && Math.hypot(x-pos.x,z-pos.z)<116)return;
     if(behindView(x,z,9))return;
     const d=Math.hypot(camera.position.x-x,camera.position.y-y,camera.position.z-z);
     if(d>(quality===1?260:405))return;

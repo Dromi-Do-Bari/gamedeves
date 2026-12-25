@@ -216,7 +216,7 @@ const towers=new T.InstancedMesh(geo,new T.ShaderMaterial({
     }
     float fog=extinction(dist,p.y*.46+cameraPosition.y*.54);
     vec3 mist=mistColor(view)+vec3(.014,.047,.061)*(1.-smoothstep(5.,90.,p.y));
-    c=mix(c,mist,fog);
+    c=mix(c+patrolFlash(p,n),mist,fog);
     gl_FragColor=vec4(pow(max(c,vec3(0.)),vec3(2.2)),1.);
     #include <colorspace_fragment>
  }`

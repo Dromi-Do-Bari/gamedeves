@@ -9,10 +9,10 @@ const passScene=new T.Scene(),screenQuad=new T.Mesh(new T.PlaneGeometry(2,2));
 screenQuad.frustumCulled=false;passScene.add(screenQuad);
 function pass(fragmentShader){
     return new T.ShaderMaterial({
-        uniforms:{...climate,clock:wetUniforms.clock,volumetric:{value:false},fogLight:{value:air.texture},source:{value:null},stepUV:{value:new T.Vector2()},glow:{value:softA.texture}},
+        uniforms:{...climate,rush:{value:0},clock:wetUniforms.clock,volumetric:{value:false},fogLight:{value:air.texture},source:{value:null},stepUV:{value:new T.Vector2()},glow:{value:softA.texture}},
         depthWrite:false,depthTest:false,
         vertexShader:`varying vec2 v;void main(){v=uv;gl_Position=vec4(position.xy,0.,1.);}`,
-        fragmentShader:`uniform sampler2D source,glow,fogLight;uniform bool volumetric;uniform float clock,rainfall;uniform vec2 stepUV;varying vec2 v;
+        fragmentShader:`uniform sampler2D source,glow,fogLight;uniform bool volumetric;uniform float clock,rainfall,rush;uniform vec2 stepUV;varying vec2 v;
         void main(){`+fragmentShader+'\n}'
     });
 }
@@ -46,6 +46,12 @@ const compose=pass(`
         bead=w*smoothstep(.3*r,.86*r,radius)*max(0.,pos.y/r);
     }
     vec3 c=texture2D(source,uv).rgb;
+    // Keep the car and vanishing point sharp. Only the edges streak under load.
+    if(rush>.01){
+        vec2 shift=(uv-.5)*rush*.016*smoothstep(.22,.58,length(uv-.5));
+        for(int i=1;i<=4;i++)c+=texture2D(source,uv-shift*float(i)).rgb;
+        c*=.2;
+    }
     if(volumetric){
         vec4 mist=texture2D(fogLight,uv);
         c=c*(1.-.26*mist.a)+mist.rgb*.59;
@@ -122,6 +128,8 @@ function drawReflection(){
 }
 function renderCity(dt){
     forecast(dt);
+    const rush=run?.phase==='run'?clamp((speed-63)/108+(run.boost>0?.6:0),0,1):0;
+    compose.uniforms.rush.value=damp(compose.uniforms.rush.value,rush,9,dt);
     if(quality===0 && dt>0){
         frameSum+=Math.min(.1,dt);frameCount++;
         if(frameCount>=72){

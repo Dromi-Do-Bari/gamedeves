@@ -4,7 +4,7 @@ const keys={}, pos=new T.Vector3();
 let yaw=0,speed=0,turn=0,count=0,paused=false,cell='',time=0,prev=0;
 let pitch=-.105,lookId,lookY;
 window.addEventListener('pointerdown',e=>{
-    if(paused || docking || e.target.closest('button,#zone'))return;
+    if(paused || run || e.target.closest('button,#zone'))return;
     lookId=e.pointerId;lookY=e.clientY;
 });
 window.addEventListener('pointermove',e=>{
@@ -23,8 +23,8 @@ function reset(){
 }
 reset();
 try{
-    const data=JSON.parse(localStorage.vesper1);
-    if(data){seed=data.seed;pos.fromArray(data.pos);goal.fromArray(data.goal);yaw=data.yaw;count=data.count;Object.assign(career,data.career);}
+    const data=JSON.parse(localStorage.vesper2 || localStorage.vesper1);
+    if(data){seed=data.seed;pos.fromArray(data.pos);goal.fromArray(data.goal);yaw=data.yaw;count=data.count;for(const k of Object.keys(career))if(data.career?.[k]!=null)career[k]=data.career[k];}
 }catch(e){}
 // Older saves can start inside a new canopy or ventilation deck.
 if(pos.y<21 && !safe(pos.x,pos.y,pos.z))pos.y=21;
@@ -32,6 +32,7 @@ if(pos.y<21 && !safe(pos.x,pos.y,pos.z))pos.y=21;
 let flight=null,elapsed=0,running=false,best=0;
 const course=[[0,83,-290],[300,110,-300],[300,60,-600],[0,90,-600],[0,130,-1000]];
 function toggleRace(){
+    if(run)freeFlight();
     if(flight){
         pos.copy(flight.pos);goal.copy(flight.goal);
         ({count,yaw,pitch}=flight);
@@ -58,52 +59,76 @@ function finish(){
 }
 function save(){
     if(flight)return;
-    try{localStorage.vesper1=JSON.stringify({seed,pos:pos.toArray(),goal:goal.toArray(),yaw,count,career});}catch(e){}
+    const h=run?run.home:{pos,goal,yaw,count};
+    try{localStorage.vesper2=JSON.stringify({seed,pos:h.pos.toArray(),goal:h.goal.toArray(),yaw:h.yaw,count:h.count,career});}catch(e){}
 }
 function release(){
-    center();lookId=null;reverseDelay=0;pedals.clear();
+    center();lookBack=false;lookId=null;reverseDelay=0;pedals.clear();
     for(const id of ['gas','brake'])$(id).classList.remove('held');
     for(const k in keys)keys[k]=false;
 }
 window.suspendFlight=()=>{
     leaveObservation();
     save();release();paused=true;
+    document.body.classList.add('paused');
     document.body.classList.remove('in-panel');
-    $('alert').hidden=true;
     $('terminal').hidden=true;
     $('menu').hidden=false;
-    $('land').hidden=$('notice').hidden=true;
-    $('street').hidden=$('desk').hidden=!!flight || !!docking;
-    $('race').hidden=!!docking;
+    $('notice').hidden=true;
+    $('street').hidden=!!flight;
+    $('desk').hidden=!!flight;
+    $('again').hidden=$('free').hidden=!run;
     $('race').textContent=flight?'Выйти из спринта':'Спринт';
     $('resume').textContent='Продолжить';
-    $('next').hidden=!!flight || !!docking;
-    $('status').textContent='Код города '+seed+'   /   Колец пройдено '+count;
+    $('next').hidden=!!flight || !!run;
+    $('status').textContent=run?run.track.name+'  /  '+career.credits+' кр.':'Код города '+seed+'   /   Колец пройдено '+count;
+    muteDrive();
 };
 $('pause').onclick=suspendFlight;
 function resumeFlight(){
     leaveObservation();
     document.body.classList.remove('in-panel');
     remainder=0;lastPose.copy(pos);lastYaw=yaw;
+    document.body.classList.remove('paused');
     paused=false;prev=performance.now();
     $('menu').hidden=$('terminal').hidden=true;
     lastHud=-1;
 }
 $('resume').onclick=resumeFlight;
 $('next').onclick=()=>{
-    if(!confirm('Сгенерировать другой город? Маршрут и текущий заказ сбросятся. Кредиты и улучшения останутся.'))return;
-    career.job=null;seed=Math.floor(Math.random()*999999);reset();followSnap=true;save();$('resume').click();
+    if(!confirm('Сгенерировать другой город? Маршрут сбросится. Кредиты и улучшения останутся.'))return;
+    seed=Math.floor(Math.random()*999999);reset();followSnap=true;save();$('resume').click();
 };
 window.onblur=release;
+// Android Back exits only when a second press is made on the pause menu.
+window.vesperBack=()=>{
+    if(!terminal.hidden)closeTerminal();
+    else if(observing)resumeFlight();
+    else if(paused)return false;
+    else if(cinemaActive())skipScene();
+    else suspendFlight();
+    return true;
+};
 document.addEventListener('visibilitychange',()=>{if(document.hidden)suspendFlight()});
 window.onkeydown=e=>{
-    if(!paused && !docking)keys[e.code]=true;
+    if(e.code==='Escape' && !e.repeat){
+        if(!paused && cinemaActive()){skipScene();return}
+        if(!terminal.hidden)closeTerminal();
+        else paused?resumeFlight():suspendFlight();
+        return;
+    }
+    if(!paused && cinemaActive() && ['Enter','Space'].includes(e.code)){
+        e.preventDefault();if(!e.repeat)skipScene();return;
+    }
+    if(e.code==='KeyJ' && !e.repeat && !flight){terminal.hidden?openTerminal():closeTerminal();return}
+    if(paused && !observing)return;
     if(e.code==='KeyC' && !e.repeat)observing?nextAngle():setView(!chase);
-    if(e.code==='Space' && !e.repeat){e.preventDefault();beginLanding()}
-    if(e.code==='KeyJ' && !e.repeat && !flight && !docking)paused?resumeFlight():openTerminal();
-    if(e.code==='Escape'&&!e.repeat)paused?$('resume').click():suspendFlight();
+    if(paused || cinemaActive() || run?.phase==='result')return;
+    keys[e.code]=true;
+    if(e.code==='Space' && !e.repeat){e.preventDefault();useBoost()}
+    if(e.code==='KeyB')lookBack=true;
 };
-window.onkeyup=e=>keys[e.code]=false;
+window.onkeyup=e=>{keys[e.code]=false;if(e.code==='KeyB')lookBack=false};
 const zone=$('zone'),wheel=$('wheel');
 let originX,originY,lift=0;
 function axis(delta){
@@ -119,7 +144,7 @@ function drag(e){
 }
 zone.onpointermove=drag;
 zone.onpointerdown=e=>{
-    if(paused || docking || stickId!=null)return;
+    if(paused || cinemaActive() || run?.phase==="result" || stickId!=null)return;
     stickId=e.pointerId;
     zone.setPointerCapture(stickId);
     originX=e.clientX;originY=e.clientY;
@@ -137,7 +162,7 @@ const pedals=new Map();
 for(const id of ['gas','brake']){
     const button=$(id);
     button.onpointerdown=e=>{
-        if(paused || docking || pedals.has(id))return;
+        if(paused || cinemaActive() || run?.phase==="result" || pedals.has(id))return;
         pedals.set(id,e.pointerId);
         button.setPointerCapture(e.pointerId);
         button.classList.add('held');
@@ -174,16 +199,18 @@ function updateLights(){
     beacons.array.set(streetLights);beacons.needsUpdate=true;
     points.setDrawRange(0,streetLights.length/3);
 }
-function move(dt){
-    if(docking)approach(dt);
-    else pilot(dt);
+function updateDistrict(){
     const cx=Math.floor(pos.x/100),cz=Math.floor(pos.z/100);
     if(cell!==cx+','+cz){
         cell=cx+','+cz;generate(cx,cz);updateLights();
-        $('district').textContent=names[region(cx,cz)].toUpperCase();
+        if(!run)$('district').textContent=names[region(cx,cz)].toUpperCase();
         save();
     }
-    if(!deliveryActive() && goal.distanceTo(pos)<13){
+}
+function move(dt){
+    if(run)pilotRace(dt);else pilot(dt);
+    updateDistrict();
+    if(!run && goal.distanceTo(pos)<13){
         count++;message=time+1.6;
         if(flight){
             if(count===course.length){finish();return}
@@ -206,18 +233,19 @@ function display(){
     shade.addColorStop(0,'#03071ad9');shade.addColorStop(.24,'#05071a00');
     shade.addColorStop(.68,'#03071a00');shade.addColorStop(1,'#03071ade');
     g.fillStyle=shade;g.fillRect(0,0,w,h);
-    const delta=hudDelta.copy(waypoint).sub(pos),bearing=Math.atan2(delta.x,-delta.z)-yaw;
+    if(run){displayRace(w,h);return}
+    const delta=hudDelta.copy(goal).sub(pos),bearing=Math.atan2(delta.x,-delta.z)-yaw;
     const dir=Math.atan2(Math.sin(bearing),Math.cos(bearing));
     const distance=Math.round(delta.length());
-    const mark=hudMark.copy(waypoint).project(camera);
+    const mark=hudMark.copy(goal).project(camera);
     let x=clamp((mark.x+1)*w/2,36,w-36),y=clamp((1-mark.y)*h/2,85,h*.69);
     if(Math.abs(dir)>Math.PI/2){x=dir>0?w-36:36;y=h*.5}
     g.fillStyle='#ffea86';g.textAlign='center';g.font='bold 14px monospace';
     g.shadowColor='#080a23';g.shadowBlur=5;
     g.fillStyle='#070927bf';g.fillRect(x-35,y-24,70,21);
-    g.fillStyle=deliveryActive() && !career.job.loaded?'#75ffe1':'#ffe582';
+    g.fillStyle='#ffe582';
     g.fillText((x<=36?'◀ ':x>=w-36?'▶ ':'◇ ')+distance+'м',x,y-8);
-    if(!deliveryActive() && message>time)g.fillText('МАРШРУТ  +1',w/2,h*.33);
+    if(message>time)g.fillText('МАРШРУТ  +1',w/2,h*.33);
     g.shadowBlur=0;
     // Heading-up radar of the surrounding city blocks.
     const r=Math.min(46,h*.105);
@@ -236,12 +264,7 @@ function display(){
     g.fillStyle='#ffdd66';g.beginPath();g.arc(Math.sin(dir)*Math.min(r-5,Math.hypot(delta.x,delta.z)*r/245),-Math.cos(dir)*Math.min(r-5,Math.hypot(delta.x,delta.z)*r/245),3,0,7);g.fill();
     g.fillStyle='white';g.fillText('▲',0,5);g.restore();
     if(time-lastHud<.1)return;lastHud=time;
-    obstacleAdvice();
-    if(deliveryActive()){
-        const deltaY=Math.round(waypoint.y-pos.y);
-        const guide=!$('alert').hidden?'Цель '+waypoint.y+' м':deltaY>0?'↑ '+deltaY+' м':deltaY<0?'↓ '+(-deltaY)+' м':'На высоте';
-        $('route').innerHTML='<small>'+(career.job.loaded?'ДОСТАВИТЬ':'ЗАБРАТЬ')+'　'+guide+'</small>'+currentStop().name;
-    }else $('route').textContent=(flight?count+'/5   '+(running?elapsed.toFixed(1)+' с':'СТАРТ'):'◈ '+count)+'   /   ЦЕЛЬ '+Math.round(goal.y)+' м';
+    $('route').textContent=(flight?count+'/5   '+(running?elapsed.toFixed(1)+' с':'СТАРТ'):'◈ '+count)+'   /   ЦЕЛЬ '+Math.round(goal.y)+' м';
     const readout='<small>ВЫСОТА '+Math.round(pos.y)+' М</small>'+(speed<-.1?'R  ':'')+Math.round(Math.hypot(speed,motion.lateral)*3.6)+' км/ч';
     if($('info').innerHTML!==readout)$('info').innerHTML=readout;
 }
@@ -253,9 +276,15 @@ function frame(ms){
     }else if(!paused){
         advance(delta);
         if(!paused){
-            followCamera(delta);
-            ring.position.copy(goal);ring.lookAt(camera.position);
-            updateLanding();
+            ring.visible=!run;
+            if(run)directRace(delta);
+            else{
+                followCamera(delta);
+                ring.position.copy(goal);ring.lookAt(camera.position);
+                $('dispatch').hidden=!!flight;
+            }
+            if(time>=noticeUntil)$('notice').hidden=true;
+            mixDrive();
             vehicles();
             renderCity(delta);
             display();
@@ -265,6 +294,7 @@ function frame(ms){
 }
 window.addEventListener('DOMContentLoaded',()=>{
     lastPose.copy(pos);lastYaw=yaw;
+    beginRace();
     move(0);
     forecast(0,true);
     resize();

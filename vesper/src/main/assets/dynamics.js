@@ -63,11 +63,6 @@ function pilot(dt){
     motion.hit=Math.max(motion.hit*Math.exp(-10*dt),clamp((impact-6)/48,0,1));
     motion.bank=damp(motion.bank,-clamp(motion.angular*speed*.005,-.51,.51),6,dt);
     motion.nose=damp(motion.nose,clamp(motion.vertical*.005-(speed-oldSpeed)/dt*.0017,-.24,.24),7,dt);
-    if(impact>12 && deliveryActive() && career.job.loaded && career.job.bonus && !career.job.damaged){
-        career.job.damaged=true;
-        notify('Сильный удар · премия потеряна');
-        save();
-    }
 }
 // Keep sprint timing and flight on the same clock, including after a dropped frame.
 const lastPose=new THREE.Vector3();

@@ -29,6 +29,12 @@ public class MainActivity extends Activity {
         if (focused) city.setSystemUiVisibility(View.SYSTEM_UI_FLAG_FULLSCREEN
             | View.SYSTEM_UI_FLAG_HIDE_NAVIGATION | View.SYSTEM_UI_FLAG_IMMERSIVE_STICKY);
     }
+    @Override public void onBackPressed() {
+        city.evaluateJavascript("window.vesperBack && vesperBack()", result -> {
+            if (!"true".equals(result) && !isFinishing()) finish();
+        });
+    }
+
     @Override protected void onPause() {
         city.evaluateJavascript("window.suspendFlight && suspendFlight()", null);
         city.onPause();

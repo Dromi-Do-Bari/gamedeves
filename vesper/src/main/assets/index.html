@@ -41,7 +41,7 @@ h1,p{margin:0}p{line-height:1.8;color:#cedaf6}
 <link rel="stylesheet" href="terminal.css">
 <canvas id="scene"></canvas><canvas id="hud"></canvas>
 <header><div><small>V E S P E R</small><b id="district"></b></div>
-<div id="route"></div><div id="actions"><button id="dispatch"><svg viewBox="0 0 24 24"><path d="M12 2L22 7V17L12 22L2 17V7Z M2 7L12 12L22 7 M12 12V22 M7 4.5L17 9.5"/></svg>ЗАКАЗЫ</button><button id="pause" aria-label="Пауза">II</button></div></header>
+<div id="route"></div><div id="actions"><button id="dispatch">ТРАССЫ</button><button id="backView" hidden aria-label="Смотреть назад">НАЗАД</button><button id="pause" aria-label="Пауза">II</button></div></header>
 <div id="zone"><div id="hint"><small>КОСНИТЕСЬ ЗДЕСЬ</small>↔ Поворот　↕ Высота</div></div>
 <div id="wheel" hidden>
 <svg viewBox="0 0 160 160" fill="none" stroke-linecap="round">
@@ -54,11 +54,21 @@ h1,p{margin:0}p{line-height:1.8;color:#cedaf6}
 <circle id="knob" cx="80" cy="80" r="10" fill="#0c253e" stroke="white" stroke-width="4"/>
 </svg></div>
 <footer><div id="info"></div><div id="pedals">
-<button id="brake">ТОРМОЗ<span>ЗАДНИЙ ХОД</span></button><button id="gas">ГАЗ</button></div></footer>
-<div id="alert" hidden></div><button id="land" hidden>ПОСАДКА</button><div id="notice" role="status" hidden></div>
+<button id="brake">ТОРМОЗ<span id="brakeLabel">ЗАДНИЙ ХОД</span></button><button id="gas">ГАЗ</button></div></footer>
+<div id="film"><div id="titles"><small id="slate"></small><b id="movieTitle"></b></div>
+<span id="caption"></span></div>
+<button id="skip" hidden>Пропустить　›</button>
+<button id="nitro" hidden>НИТРО <span id="charge"></span></button>
+<div id="startTip" hidden><strong>Удерживай газ для старта</strong><small>СЛЕВА　↔ ПОЛОСА　↕ ВЫСОТА</small></div>
+<div id="result" hidden><div>
+<small id="flag"></small><h1 id="outcome"></h1><p id="split"></p><p id="prize"></p>
+<div><button id="replay">Повторить</button> <button id="forward">Следующая трасса</button>
+<button id="choose">Гараж</button> <button id="roam">Свободный полёт</button></div>
+</div></div>
+<div id="notice" role="status" hidden></div>
 <div id="terminal" hidden>
     <div class="shell">
-        <nav><button id="orders" class="tab">Заказы</button><button id="garage" class="tab">Гараж</button><span id="balance"></span><button id="close" aria-label="К полёту">×</button></nav>
+        <nav><button id="tracks" class="tab">Трассы</button><button id="garage" class="tab">Гараж</button><span id="balance"></span><button id="close" aria-label="К полёту">×</button></nav>
         <div id="consoles">
             <div id="mapWrap"><canvas id="map"></canvas><div id="mapCaption"></div></div>
             <div id="panel"></div>
@@ -67,14 +77,14 @@ h1,p{margin:0}p{line-height:1.8;color:#cedaf6}
 </div>
 <div id="streetTools"><button id="angle">Другой ракурс</button><button id="leaveStreet">К полёту</button></div>
 <div id="menu" hidden><h1>VESPER</h1><p id="status"></p>
-<p>Слева внизу ведите палец в стороны для поворота, вверх и вниз для смены высоты.<br>Для заднего хода удерживайте тормоз после остановки.<br>Спринт — пройдите пять колец на время.</p>
-<div><button id="view">Камера</button> <button id="quality">Графика</button> <button id="weather">Погода</button> <button id="street">Улицы</button></div>
-<div><button id="resume">Продолжить</button> <button id="desk">Заказы</button> <button id="race">Спринт</button> <button id="next">Новый город</button></div></div>
+<p id="guidance"></p>
+<div><button id="view">Камера</button> <button id="quality">Графика</button> <button id="weather">Погода</button> <button id="sound">Звук</button> <button id="street">Улицы</button></div>
+<div><button id="resume">Продолжить</button> <button id="again">Рестарт</button> <button id="free">Свободный полёт</button> <button id="desk">Трассы</button> <button id="race">Спринт</button> <button id="next">Новый город</button></div></div>
 <script>if (!document.createElement('canvas').getContext('webgl2')) {document.body.innerHTML="<p style=padding:10%>Для полёта нужен WebGL 2. Обновите Android System WebView и перезапустите игру.</p>";}</script><script src="three.min.js"></script><script src="world.js"></script><script src="weather.js"></script>
 <script src="art/arcade.js"></script>
 <script src="art/towers.js"></script>
 <script src="art/neon.js"></script>
 <script src="art/sunset.js"></script>
 <script src="art/river.js"></script>
-<script src="surfaces.js"></script><script src="materials.js"></script><script src="courier.js"></script><script src="dynamics.js"></script><script src="flight.js"></script><script src="landing.js"></script><script src="terminal.js"></script><script src="vehicle.js"></script><script src="profiles.js"></script><script src="citizens.js"></script><script src="transit.js"></script><script src="streets.js"></script><script src="vents.js"></script><script src="downpour.js"></script><script src="render.js"></script>
+<script src="surfaces.js"></script><script src="materials.js"></script><script src="championship.js"></script><script src="dynamics.js"></script><script src="flight.js"></script><script src="terminal.js"></script><script src="vehicle.js"></script><script src="profiles.js"></script><script src="citizens.js"></script><script src="transit.js"></script><script src="streets.js"></script><script src="vents.js"></script><script src="downpour.js"></script><script src="drive-audio.js"></script><script src="director.js"></script><script src="render.js"></script>
 </html>

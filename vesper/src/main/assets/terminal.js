@@ -1,21 +1,21 @@
 const panel=$('panel'),terminal=$('terminal');
-let offers=[], garageOpen=false;
+let preview=0, garageOpen=false;
 function openTerminal(garage=false){
-    if(flight || docking)return;
+    if(flight)return;
     suspendFlight();
     $('menu').hidden=true;
     terminal.hidden=false;document.body.classList.add('in-panel');
     garageOpen=garage;
-    offers=career.job?[career.job]:offersAt(pos,yaw);
+    preview=career.selected;
     drawTerminal();
 }
 function drawTerminal(){
-    $('orders').classList.toggle('chosen',!garageOpen);
+    $('tracks').classList.toggle('chosen',!garageOpen);
     $('garage').classList.toggle('chosen',garageOpen);
     $('balance').textContent=career.credits+' кр.';
     panel.replaceChildren();
     if(garageOpen)showGarage();
-    else showJobs();
+    else showTracks();
     drawChart();
 }
 function action(html,style,fn){
@@ -27,96 +27,56 @@ function action(html,style,fn){
     return button;
 }
 function showGarage(){
-    $('mapCaption').innerHTML='Курьерский аэрокар<strong>Vesper S–01</strong>Доставок: '+career.deliveries;
+    const locked=run && ['countdown','run','outro'].includes(run.phase);
+    $('mapCaption').innerHTML='Vesper S–01<strong>Победы　'+career.wins+'</strong>Финиши　'+career.finishes;
     for(const item of equipment){
         const level=career[item.key],price=prices[level];
         const description=Math.round(item.stat(level))+(price?' → '+Math.round(item.stat(level+1)):'')+' '+item.unit;
         const btn=action('<em>'+(price?price+' кр.':'МАКС.')+'</em><strong>'+item.name+' · '+level+'/3</strong><span>'+description+'</span>','',()=>{
             if(upgrade(item.key)){save();drawTerminal()}
         });
-        btn.disabled=!price || career.credits<price;
+        btn.disabled=locked || !price || career.credits<price;
     }
-    panel.insertAdjacentHTML('beforeend','<p>Нажмите на улучшение для покупки. В спринте действует заводская настройка.</p>');
+    panel.insertAdjacentHTML('beforeend',locked?'<p>Улучшения доступны между заездами.</p>':'<p>Нажмите на улучшение для покупки. В спринте действует заводская настройка.</p>');
 }
-function showJobs(){
-    if(!offers.length){
-        panel.textContent='Рядом нет доступных заказов. Попробуйте другой район.';
-        $('mapCaption').textContent='Свободный полёт';
-        return;
+function showTracks(){
+    for(const t of courses){
+        const id=seed+'-'+t.index,medal=career.medals[id];
+        action('<em>'+raceTime(career.bests[id])+'</em><small>0'+(t.index+1)+'　'+t.difficulty+
+            (medal?'　/　'+medal+' место':'')+'</small><strong>'+t.name+'</strong>',preview===t.index?'short':'',()=>{
+                preview=t.index;drawTerminal();
+            });
     }
-    const job=career.job,from=offers[0].from;
-    $('mapCaption').innerHTML=(job && job.loaded?'Получатель':'Пункт выдачи')+'<strong>'+(currentStop()||from).name+'</strong>Высота '+(currentStop()||from).y+' м';
-
-    const help='<p>Подлетите к маяку над крышей, снизьте скорость до 64 км/ч и нажмите «Посадка».</p>';
-    if(job){
-        panel.innerHTML='<small>'+(job.loaded?'В ПУТИ':'К ПУНКТУ ВЫДАЧИ')+'</small><h2>'+job.title+'</h2>'+
-            '<p>'+job.from.name+' → '+job.to.name+'<br>Оплата '+job.pay+' кр.'+
-            (job.bonus?(job.damaged?' · Премия потеряна':' + '+job.bonus+' кр. без ударов'):'')+'</p>'+help;
-        action('Продолжить рейс','primary',resumeFlight);
-        action('Отказаться от заказа','danger',()=>{
-            if(!confirm('Прервать рейс без оплаты?'))return;
-            career.job=null;save();openTerminal();
-        });
-        return;
-    }
-    panel.innerHTML='<h2>Выберите рейс</h2>';
-    for(const option of offers){
-        const long=!!option.bonus;
-        action('<em>'+option.pay+' кр.</em><small>'+(long?'02　ХРУПКИЙ':'01　БЛИЖНИЙ')+'</small><strong>'+option.title+'</strong><span>'+
-            option.to.name+'　/　'+option.meters+' м'+(long?'　+'+option.bonus+' кр. без ударов':'')+'</span>',long?'long':'short',()=>{
-            career.job=option;
-            message=0;save();resumeFlight();
-            notify('Заберите груз · '+option.from.name);
-        });
-    }
-    panel.insertAdjacentHTML('beforeend',help);
+    action(run && run.phase==='run'?'Прервать заезд и начать новый':'На старт　→','primary',()=>beginRace(preview));
 }
-// Plot actual blocks and pickup / destination positions in a north-up map.
 function drawChart(){
-    const map=$('map'),c=map.getContext('2d');
-    const w=map.clientWidth,h=map.clientHeight;
+    const map=$('map'),c=map.getContext('2d'),w=map.clientWidth,h=map.clientHeight;
     map.width=w*2;map.height=h*2;c.scale(2,2);
-    c.fillStyle='#0c2032';c.fillRect(0,0,w,h);
     if(garageOpen){drawCar(c,w,h);return}
-    const stops=[pos,...offers.flatMap(o=>[o.from,o.to])];
-    const xs=stops.map(p=>p.x),zs=stops.map(p=>p.z);
-    const minX=Math.min(...xs),maxX=Math.max(...xs),minZ=Math.min(...zs),maxZ=Math.max(...zs);
-    const scale=Math.min((w-65)/(maxX-minX+100),(h-110)/(maxZ-minZ+100),.48);
-    const X=x=>w/2+(x-(minX+maxX)/2)*scale;
-    const Z=z=>(h-65)/2+(z-(minZ+maxZ)/2)*scale;
-    // Keep work bounded if the pilot has flown far away from an active order.
-    if(scale>.045){
-        const cx=Math.floor((minX+maxX)/200),cz=Math.floor((minZ+maxZ)/200);
-        const r=Math.ceil(Math.max(w,h)/scale/200)+1;
-        for(let i=cx-r;i<=cx+r;i++)for(let j=cz-r;j<=cz+r;j++){
-            const b=block(i,j);
-            if(!b.water){
-                c.fillStyle=b.port?'#23515b':b.h>100?'#274054':'#172f46';
-                c.fillRect(X(b.x-b.w/2),Z(b.z-b.d/2),b.w*scale,b.d*scale);
-            }
-        }
+    const t=courses[preview],pts=t.points;
+    const xs=pts.map(p=>p[0]),zs=pts.map(p=>p[2]);
+    const midX=(Math.min(...xs)+Math.max(...xs))/2;
+    const scale=Math.min((w-42)/(Math.max(...xs)-Math.min(...xs)),(h-92)/-Math.min(...zs));
+    const x=a=>w/2+scale*(a-midX),z=a=>h-74+scale*a;
+    for(let i=0;i<w;i+=17)for(let j=0;j<h;j+=17){
+        c.fillStyle=(i+j)%3?'#102740':'#132d48';c.fillRect(i,j,14,14);
     }
-    function line(a,b,color){
-        c.beginPath();c.moveTo(X(a.x),Z(a.z));c.lineTo(X(b.x),Z(b.z));
-        c.strokeStyle=color;c.lineWidth=2;c.stroke();
+    c.beginPath();
+    const p=new T.Vector3();
+    for(let d=0;d<=t.length;d+=8){t.sample(d,0,0,p);c.lineTo(x(p.x),z(p.z))}
+    c.strokeStyle='#7dffef';c.lineWidth=3;c.shadowBlur=10;c.shadowColor='#12afa5';c.stroke();c.shadowBlur=0;
+    for(const gate of t.gates){
+        t.sample(gate.d,0,0,p);
+        c.fillStyle=gate.hazard?'#ff466e':'white';c.fillRect(x(p.x)-2,z(p.z)-2,4,4);
     }
-    function badge(p,text,color){
-        c.beginPath();c.arc(X(p.x),Z(p.z),12,0,Math.PI*2);
-        c.fillStyle=color;c.fill();c.fillStyle='#021525';c.textAlign='center';c.font='bold 12px monospace';
-        c.fillText(text,X(p.x),Z(p.z)+4);
+    for(const end of [0,pts.length-1]){
+        c.fillStyle=end?'#ffca65':'white';
+        c.beginPath();c.arc(x(pts[end][0]),z(pts[end][2]),5,0,Math.PI*2);c.fill();
     }
-    for(const job of offers)line(job.from,job.to,job.bonus?'#ff8aaa':'#74ffdd');
-    if(offers.length){
-        c.setLineDash([3,5]);line(pos,currentStop()||offers[0].from,'#ffeab7');
-        badge(offers[0].from,'H','#ffe188');
-    }
-    for(const job of offers)badge(job.to,job.bonus?'02':'01',job.bonus?'#ff98b3':'#75ffe1');
-    c.translate(X(pos.x),Z(pos.z));c.rotate(yaw);
-    c.fillStyle='white';c.shadowColor='#080a22';c.shadowBlur=6;
-    c.beginPath();c.moveTo(0,-10);c.lineTo(7,7);c.lineTo(0,4);c.lineTo(-7,7);c.fill();
+    $('mapCaption').innerHTML=t.district+'<strong>'+t.name+'</strong>'+(t.length/1000).toFixed(2)+' км　/　'+t.corners.length+' поворотов';
 }
 function drawCar(c,w,h){
-    // Pixel-art side profile of the courier's hovercar.
+    // Pixel-art side profile of the S–01.
     const u=Math.min(w/82,(h-70)/36);
     c.translate(w/2,(h-65)/2);c.scale(u,u);
     function rect(x,y,a,b,color){c.fillStyle=color;c.fillRect(x,y,a,b)}
@@ -137,7 +97,89 @@ function drawCar(c,w,h){
     }
     rect(-31,-1,5,2,red);rect(25,0,6,1,mint);rect(-28,-9,1,7,metal);rect(-28,-10,1,1,red);
 }
-$('dispatch').onclick=$('desk').onclick=$('orders').onclick=()=>openTerminal();
+$('dispatch').onclick=$('desk').onclick=$('tracks').onclick=()=>openTerminal();
 $('garage').onclick=()=>openTerminal(true);
 $('close').onclick=resumeFlight;
 window.addEventListener('resize',()=>{if(!terminal.hidden)drawChart()});
+function closeTerminal(){resumeFlight()}
+let noticeUntil=0;
+function notify(text){
+    $('notice').textContent=text;$('notice').hidden=false;noticeUntil=time+1.25;
+}
+$('skip').onclick=skipScene;
+$('nitro').onpointerdown=useBoost;
+$('backView').onpointerdown=e=>{
+    if(paused)return;
+    $('backView').setPointerCapture(e.pointerId);lookBack=true;
+};
+$('backView').onlostpointercapture=()=>lookBack=false;
+$('free').onclick=$('roam').onclick=freeFlight;
+$('again').onclick=$('replay').onclick=()=>beginRace(career.selected,true);
+$('forward').onclick=()=>beginRace((career.selected+1)%courses.length);
+$('choose').onclick=()=>openTerminal(true);
+function showResult(){
+    const r=run;
+    $('flag').textContent=r.track.name.toUpperCase()+'     /     '+Math.round(r.finalD)+' М';
+    $('outcome').textContent=r.caught?'Патруль настиг тебя':placeNames[r.place-1];
+    $('split').textContent=r.caught?'Уходи от захвата на нитро.':raceTime(r.clock)+'   ·   '+(r.record?'Личный рекорд':'Лучшее  '+raceTime(r.best));
+    $('prize').textContent='+'+r.paid+' кр.    /    Баланс  '+career.credits+' кр.';
+}
+function displayRace(w,h){
+    const r=run;
+    if(cinemaActive()){
+        const intro=r.phase==='intro';
+        $('titles').hidden=!intro || r.shot>1.85;
+        $('caption').textContent=intro?(r.shot<1.85?'':r.track.radio[r.shot<3.65?0:r.shot<5.12?1:2]):
+            r.caught?'Двигатели заглушить. Вы окружены.':r.place===1?'Первый на линии. Патруль отстал.':'Сектор пройден. Преследование снято.';
+        return;
+    }
+    if(r.phase==='result')return;
+    const pct=clamp(r.d/r.track.length,0,1);
+    g.save();
+    g.fillStyle='#061522bd';g.fillRect(0,0,w,4);g.fillStyle='#69ffe7';g.fillRect(0,0,w*pct,4);
+    g.textAlign='center';g.shadowBlur=6;g.shadowColor='#000';
+    if(r.phase==='countdown' || (r.phase==='run' && r.clock<.6)){
+        g.fillStyle='#fdffff';g.font='italic 1000 '+Math.round(h*.16)+'px system-ui';
+        g.fillText(r.phase==='run'?'ГАЗ':Math.max(1,3-Math.floor(r.shot/.7)),w/2,h*.46);
+    }
+    if(r.phase==='run'){
+        const c=nextCorner(r.track,r.d),dist=c?c.d-r.d:Infinity;
+        const gate=r.track.gates[r.next];
+        const alarm=r.locks>.1;
+        if(r.active){
+            // Reflect approaching strobes on the edge of the cockpit.
+            if(r.gap<21){
+                const opacity=(1-r.gap/21)*(.22+.13*Math.cos(time*16));
+                const light=g.createLinearGradient(0,h,0,h*.6);
+                light.addColorStop(0,Math.sin(time*16)>0?'#e71642':'#1475fc');
+                light.addColorStop(1,'transparent');
+                g.globalAlpha=opacity;g.fillStyle=light;
+                g.fillRect(0,h*.6,w,h*.4);g.globalAlpha=1;
+            }
+            const x=.04*w,y=.27*h,length=Math.min(158,w*.22);
+            g.fillStyle='#050e1dd9';g.fillRect(x-5,y-17,length+10,30);
+            g.fillStyle=alarm?'#ff577d':'#ffb9ab';g.textAlign='left';g.font='bold '+clamp(h*.032,10,16)+'px system-ui';
+            g.fillText((alarm?'ЗАХВАТ  '+Math.round(r.locks*100)+'%':'ПАТРУЛЬ  '+Math.round(r.gap)+' М'),x,y);
+            g.fillStyle='#833344';g.fillRect(x,y+5,length,3);
+            g.fillStyle='#ff5379';g.fillRect(x,y+5,length*r.locks,3);
+        }
+        let cue='';
+        if(r.alert>0)cue='ПАТРУЛЬ НА ХВОСТЕ';
+        else if(dist<145 && dist>0)cue=(c.sign>0?'ВПРАВО  →':'←  ВЛЕВО')+'   '+Math.ceil(dist)+' М';
+        else if(gate && gate.hazard && gate.d-r.d<155)cue='ЗАСЛОН   ↑   '+Math.ceil(gate.d-r.d)+' М';
+        else if(r.draft)cue='В ПОТОКЕ   +12% / С';
+        if(cue){
+            g.textAlign='center';g.font='800 '+clamp(h*.034,11,19)+'px system-ui';
+            g.fillStyle='#ffe793';g.fillText(cue,w/2,h*.261);
+        }
+        if(r.hit>.08){g.strokeStyle='rgba(255,60,55,'+r.hit+')';g.lineWidth=16;g.strokeRect(0,0,w,h)}
+    }
+    g.restore();
+    if(time-lastHud<.055)return;
+    lastHud=time;
+    $('route').innerHTML='<small>'+r.place+' / 4　·　'+Math.round(pct*100)+'%</small>'+(r.clock?raceTime(r.clock):'0:00.00');
+    $('info').innerHTML='<small>'+Math.ceil((1-pct)*r.track.length)+' М ДО ФИНИША</small><strong>'+Math.round(speed*3.6)+'</strong> км/ч';
+    $('charge').textContent=Math.floor(r.charge)+'%';
+    $('nitro').style.setProperty('--charge',r.charge+'%');
+    $('nitro').classList.toggle('empty',r.charge<40);
+}

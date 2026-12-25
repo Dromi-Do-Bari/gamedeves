@@ -41,6 +41,22 @@ function buildCar(){
     loft(0,[[-2.25,1.17,.38,.46,.04],[-.83,1.01,.36,1.08,.18],[.64,1.05,.4,1.05,.15],[2.21,1.18,.4,.48,.04]],glass,1);
     loft(0,[[-.9,.87,1.01,1.08,.03],[-.48,.9,1.04,1.14,.04],[.61,.91,1,1.11,.04],[.83,.9,.95,1.04,.04]],paint);
     for(const s of [-1,1]){
+        // Recessed headlamps, front splitter and radiator fins.
+        bar(s*.73,.015,-3.49,.72,.19,.15,dark);
+        bar(s*.72,.053,-3.58,.66,.053,.04,0xc0faff,2);
+        bar(s*.94,-.039,-3.573,.22,.034,.04,ice,2);
+        bar(s*.83,-.31,-3.51,.91,.052,.25,frame);
+        // Finned side intakes, DRL clusters and ceramic canards.
+        loft(s*1.46,[[-3.29,.19,-.22,.13,.07],[-2.85,.30,-.24,.19,.09],[-2.07,.31,-.27,.33,.11]],dark);
+        bar(s*1.46,.052,-3.302,.35,.049,.043,ice,2);
+        bar(s*1.64,-.02,-3.28,.034,.185,.049,amber,2);
+        for(let i=0;i<3;i++)bar(s*1.46,-.045-i*.06,-3.302,.32,.022,.035,frame);
+        loft(s*1.18,[[-3.63,.37,-.34,-.29,.02],[-3.12,.54,-.38,-.29,.03],[-2.42,.51,-.47,-.37,.03]],dark);
+        loft(s*.72,[[-3.34,.105,.15,.19,.016],[-2.6,.19,.343,.397,.022],[-2.25,.17,.43,.475,.018]],dark);
+        for(let i=0;i<4;i++)bar(s*.72,.31+i*.041,-2.87+i*.156,.22+i*.021,.038,.057,frame);
+        bar(s*.194,.073,-3.58,.22,.036,.035,ice,2);
+        for(let i=0;i<6;i++)bar(s*(.055+i*.051),-.052,-3.56,.022,.23,.05,frame);
+        loft(s*.85,[[-2.25,.04,.4,.46,.02],[-.83,.045,1.02,1.09,.025]],frame);
         // Flared side pods, heat shields and segmented wing lights.
         loft(s*1.52,[[-3.1,.16,-.16,.11,.08],[-1.85,.32,-.37,.43,.15],[.3,.24,-.39,.38,.08],[1.68,.46,-.52,.59,.19],[2.94,.39,-.32,.53,.15]],paint);
         loft(s*1.56,[[.8,.22,-.54,-.22,.1],[2.03,.47,-.6,.02,.12],[3.15,.42,-.45,.23,.13]],dark);
@@ -93,7 +109,7 @@ function buildCar(){
     geometry.computeVertexNormals();
     const material=new T.ShaderMaterial({
         side:T.DoubleSide,
-        uniforms:{...wetUniforms,braking:{value:0},power:{value:0}},
+        uniforms:{...wetUniforms,livery:{value:new T.Vector3(1.05,1.08,1.12)},braking:{value:0},power:{value:0}},
         vertexShader:`
         attribute vec3 base;attribute float kind;
         varying vec3 color0,p,n,body;varying float mode;
@@ -104,7 +120,7 @@ function buildCar(){
             gl_Position=projectionMatrix*viewMatrix*vec4(p,1.);
         }`,
         fragmentShader:atmosphere+lightingGLSL+`
-        uniform float braking,power;
+        uniform float braking,power;uniform vec3 livery;
         varying vec3 color0,p,n,body;varying float mode;
         void main(){
             vec3 normal=normalize(n)*(gl_FrontFacing?1.:-1.);
@@ -122,6 +138,12 @@ function buildCar(){
             float sun=sunlightPower()*(detail?lightAt(p+normal*.27):.71);
             vec3 c=color0*(.18+.26*max(0.,normal.y)+.07*wet)*vec3(.69,.78,.93);
             c+=color0*vec3(1.,.52,.23)*sun*facing*.78;
+            if(mode<.5 && color0.r>.49 && color0.b>.58){
+                c*=livery;
+                // Clear coat over metallic paint with a fine, rain-darkened flake layer.
+                float flake=grain(body.xz*4.5+body.y*2.);
+                c+=livery*(.095*flake+.075)*(1.-rainfall*.37);
+            }
             vec3 env=environment(r,p)*.93;
             env=mix(env,skyColor(r),smoothstep(.13,.53,r.y));
             c+=env*(.19+.57*rim+.28*glass+.04*rainfall);
@@ -129,6 +151,12 @@ function buildCar(){
             c+=vec3(.72,.065,.09)*pow(max(0.,dot(r,normalize(vec3(-1.,.55,.2)))),9.);
             c+=vec3(.04,.59,.95)*pow(max(0.,dot(r,normalize(vec3(1.,.1,.2)))),10.);
             c+=vec3(.04,.47,.89)*max(0.,-normal.y)*.39;
+            // Wet glass has a sharper reflection, dark gasket and a defroster edge.
+            if(mode>.5 && mode<1.5 && body.z<-.83){
+                float seal=smoothstep(.88,.97,abs(body.x)-.1*(-body.z-1.));
+                c=mix(c*.58+env*(.2+.22*rim),vec3(.025,.037,.058),seal);
+            }
+            c+=patrolFlash(p,normal);
             if(mode>1.5)c=color0*(mode<2.5?1.2:mode<3.5?.92+.72*braking:.84+.66*power);
             // Segmented radial heat exchanger, a bright rim and a dark turbine hub.
             if(mode>3.5 && body.z>3.1){

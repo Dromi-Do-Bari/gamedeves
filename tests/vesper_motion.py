@@ -14,6 +14,7 @@ def main():
         # Drive the game's actual clock ourselves, without competing with browser vsync.
         page.add_init_script('window.requestAnimationFrame=()=>0')
         page.goto(os.getenv('VESPER_URL', 'http://127.0.0.1:8765/'))
+        page.evaluate("freeFlight()")
         distances = page.evaluate("""()=>{
             const samples=[];
             for(const fps of [12,20,30,60,120]){
