@@ -1,0 +1,102 @@
+"""Render passes, mobile frame budget and touch-controlled body inspection."""
+import os
+from playwright.sync_api import sync_playwright
+
+
+def main():
+    with sync_playwright() as pw:
+        browser = pw.chromium.launch(executable_path='/usr/bin/chromium',
+                                     args=['--no-sandbox', '--enable-unsafe-swiftshader'])
+        page = browser.new_page(viewport={'width': 640, 'height': 320}, has_touch=True, is_mobile=True)
+        errors = []
+        page.on('pageerror', lambda e: errors.append(str(e)))
+        page.on('console', lambda m: errors.append(m.text) if m.type == 'error' else None)
+        page.add_init_script("""window.requestAnimationFrame=()=>0;
+            localStorage.vesperLesson='skip';localStorage.vesperQuality='0'""")
+        page.goto(os.getenv('VESPER_URL', 'http://127.0.0.1:8765/'), timeout=90000)
+        page.wait_for_function('loadedArt.size===5', polling=100, timeout=90000)
+        page.evaluate("""()=>{
+            window.check=(ok,what)=>{if(!ok)throw Error(what)};
+            window.draw=()=>{
+                frame(prev+1000/60);
+                check(renderer.getContext().getError()===0,'WebGL');
+            };
+            for(let i=0;i<60;i++)measureFrame(i%10===0?.033:.016);
+            check(meter.fps===56 && meter.p95===33,'frame times');
+            for(let i=0;i<12;i++)adaptQuality(.022);
+            check(scale<1 && scale>.8,'react to sustained 22 ms frames');
+            for(let i=0;i<120;i++)adaptQuality(.0167);
+            check(scale>.92 && scale<=1,'recovery');
+            draw();
+            check(screenQuad.material===resolveEdges && colorFrame.width===renderer.domElement.width,'resolve');
+            // Validate actual filter output on a stair-stepped diagonal. Flat
+            // black and white areas must remain distinct after the resolve.
+            const size=32,pixels=new Uint8Array(size*size*4);
+            for(let y=0;y<size;y++)for(let x=0;x<size;x++){
+                const k=4*(y*size+x);
+                pixels.fill(x>y*.5+7?255:0,k,k+3);pixels[k+3]=255;
+            }
+            const texture=new T.DataTexture(pixels,size,size);
+            texture.magFilter=texture.minFilter=T.LinearFilter;texture.needsUpdate=true;
+            const result=target();result.setSize(size,size);
+            lensSun.value.z=0;
+            drawPass(resolveEdges,{texture},result,1/size,1/size);
+            renderer.readRenderTargetPixels(result,0,0,size,size,pixels);
+            let partial=0;
+            for(let y=1;y<size-1;y++)for(let x=0;x<size;x++){
+                const r=pixels[4*(y*size+x)];
+                if(x<4)check(r<2,'flat shadow');
+                if(x>27)check(r>200,'flat highlight');
+                if(r>12 && r<200)partial++;
+            }
+            check(partial>=20 && partial<130,'diagonal antialiasing');
+            renderer.setRenderTarget(null);result.dispose();texture.dispose();
+            window.startState=[pos.toArray(),time,career.hp,career.credits,quality];
+        }""")
+        page.tap('#pause')
+        assert 'P95 33' in page.inner_text('#status')
+        page.tap('#photoMenu')
+        page.evaluate("""()=>{
+            draw();
+            check(paused && photo.active && !photo.dirty && !clearCoat.uniforms.studio.value,'studio');
+            check(print.samples===Math.min(4,renderer.capabilities.maxSamples),'samples');
+            check(studioCar.geometry.index.count>craft.geometry.index.count*3,'detail');
+            window.still=renderer.info.render.frame;
+            draw();
+            check(renderer.info.render.frame===still,'idle redraw');
+        }""")
+        page.locator('#poses button').nth(1).tap()
+        page.evaluate('draw()')
+        assert page.evaluate('photo.pose===1 && screenQuad.material===darkroom')
+        page.mouse.move(360, 170)
+        page.mouse.down()
+        page.mouse.move(270, 183)
+        page.evaluate('draw();check(photo.angle>2.1 && print.width<=640,"orbit")')
+        page.mouse.up()
+        page.evaluate('draw();check(print.width>640,"full resolution")')
+        page.touchscreen.tap(288, 174)
+        assert not page.locator('#exitPhoto').is_visible()
+        page.touchscreen.tap(288, 174)
+        page.tap('#exitPhoto')
+        assert page.evaluate("""paused && !photo.active && !$('menu').hidden &&
+            JSON.stringify(startState)===JSON.stringify([pos.toArray(),time,career.hp,career.credits,quality])""")
+        page.tap('#desk')
+        page.tap('#photoGarage')
+        page.locator('#poses button').nth(2).tap()
+        page.evaluate("""()=>{
+            draw();check(photo.pose===2,'rear');
+            check(vesperBack() && !terminal.hidden,'return to garage');
+            check(vesperBack() && !paused,'return to flight');
+            for(let i=0;i<2;i++){
+                suspendFlight();$('quality').click();resumeFlight();draw();
+                if(i===0)check(screenQuad.material===resolveEdges,'economy smoothing');
+                else check(screenQuad.material===compose && colorFrame.samples>=2,'multisampling');
+            }
+        }""")
+        assert not errors, errors[:2]
+        print('OK: frame telemetry, adaptive resolution, AA, poses, orbit and return to flight')
+        browser.close()
+
+
+if __name__ == '__main__':
+    main()

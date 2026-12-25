@@ -42,7 +42,7 @@ vec3 skyColor(vec3 ray){
     return mix(mistColor(n),sky,smoothstep(-.075,.13,n.y));
 }
 `;
-const sky=new T.Mesh(new T.SphereGeometry(1300,44,28),new T.ShaderMaterial({
+const sky=new T.Mesh(new T.SphereGeometry(1300,20,12),new T.ShaderMaterial({
     uniforms:wetUniforms,side:T.BackSide,depthWrite:false,
     vertexShader:`varying vec3 v;void main(){v=position;gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.);}`,
     fragmentShader:atmosphere+`

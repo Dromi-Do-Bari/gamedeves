@@ -49,7 +49,7 @@ function release(){
     for(const k in keys)keys[k]=false;
 }
 window.suspendFlight=()=>{
-    leaveObservation();
+    closePhoto();leaveObservation();
     $('desk').disabled=$('street').disabled=$('view').disabled=lesson.active;
     save();release();paused=true;
     document.body.classList.add('paused');
@@ -59,7 +59,7 @@ window.suspendFlight=()=>{
     $('notice').hidden=true;
     $('training').disabled=$('challenge').disabled=$('next').disabled=!!cityPatrol.target || lesson.active;
     $('status').textContent='Город '+seed+'   /   '+career.credits+' кр.   /   Отрывов '+career.escapes+
-        (meter.fps?'   /   '+meter.fps+' FPS   /   '+renderer.domElement.width+' × '+renderer.domElement.height:'');
+        (meter.fps?'   /   '+meter.fps+' FPS   /   P95 '+meter.p95+' мс   /   '+renderer.domElement.width+' × '+renderer.domElement.height:'');
     muteDrive();
 };
 $('pause').onclick=suspendFlight;
@@ -80,6 +80,7 @@ $('next').onclick=()=>{
 window.onblur=release;
 // Android Back exits only when a second press is made on the pause menu.
 window.vesperBack=()=>{
+    if(photo.active){closePhoto();return true}
     if(lesson.active && !paused){endLesson(true);return true}
     if(!terminal.hidden || observing)resumeFlight();
     else if(paused)return false;
@@ -92,6 +93,7 @@ window.onkeydown=e=>{
         if(!window.vesperBack())resumeFlight();
         return;
     }
+    if(photo.active)return;
     if(lesson.active && ['KeyJ','KeyC','KeyB'].includes(e.code))return;
     if(e.code==='KeyJ' && !e.repeat && !observing){terminal.hidden?openTerminal():resumeFlight();return}
     if(e.code==='KeyC' && !e.repeat && (!paused || observing))observing?nextAngle():setView(!chase);
@@ -169,6 +171,7 @@ function resize(){
     width=innerWidth;height=innerHeight;
     hud.width=width;hud.height=height;
     sizeTargets();
+    if(photo.active)photo.dirty=true;
     camera.aspect=width/height;camera.updateProjectionMatrix();
 }
 window.onresize=resize;
@@ -188,7 +191,7 @@ function updateLights(){
     beacons.array.set(streetLights);beacons.needsUpdate=true;
     points.setDrawRange(0,streetLights.length/3);
 }
-let lastPositionSave=-10;
+let lastPositionSave=-10,lastDisplay=-100;
 function updateDistrict(){
     const cx=Math.floor(pos.x/100),cz=Math.floor(pos.z/100);
     if(cell!==cx+','+cz){
@@ -234,21 +237,30 @@ function display(){
     cityRadar(w,h,w-r-22,h*.22+r*.6,r);
     cockpit(w,h);
 }
-// Report the recent in-flight frame rate in the pause menu, excluding pauses.
-const meter={frames:0,seconds:0,fps:0};
+// RAF intervals capture missed presentations, including short stutters
+// hidden by the mean. Use an integer millisecond histogram without sorting.
+const meter={frames:0,seconds:0,fps:0,p95:0,bins:new Uint16Array(251)};
+function measureFrame(delta){
+    meter.bins[Math.min(250,Math.round(delta*1000))]++;
+    meter.frames++;meter.seconds+=delta;
+    if(meter.seconds<1)return;
+    meter.fps=Math.round(meter.frames/meter.seconds);
+    let remaining=Math.ceil(meter.frames*.95);
+    for(let i=0;i<meter.bins.length;i++){
+        remaining-=meter.bins[i];
+        if(remaining<=0){meter.p95=i;break}
+    }
+    meter.bins.fill(0);meter.frames=meter.seconds=0;
+}
 function frame(ms){
     const delta=prev?Math.max(0,(ms-prev)/1000):tick;
     prev=ms;
-    if(observing){
+    if(photo.active){
+        if(photo.dirty)framePhoto();
+    }else if(observing){
         observeStreet(delta);
     }else if(!paused){
-        if(delta>0){
-            meter.frames++;meter.seconds+=delta;
-            if(meter.seconds>=1){
-                meter.fps=Math.round(meter.frames/meter.seconds);
-                meter.frames=meter.seconds=0;
-            }
-        }
+        if(delta>0)measureFrame(delta);
         advance(lesson.active && lesson.stage===3?delta*.55:delta);
         if(!paused){
             followCamera(delta);
@@ -259,7 +271,10 @@ function frame(ms){
             mixDrive();
             vehicles();
             renderCity(delta);
-            display();
+            if(lesson.active || ms-lastDisplay>=32 || lastHud<0){
+                display();lastDisplay=ms;
+            }
+            warmBorder();
         }
     }
     requestAnimationFrame(frame);

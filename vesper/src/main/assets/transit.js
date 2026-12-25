@@ -174,7 +174,7 @@ function transitVehicle(id,x,y,z,along,dir,paint,street=false){
     if(!inView(x,y,z,9))return;
     const d=Math.hypot(camera.position.x-x,camera.position.y-y,camera.position.z-z);
     if(d>(lean()?180:quality===0?270:405))return;
-    const far=d>(lean()?34:quality===0?55:quality===3?155:110);
+    const far=d>(lean()?25:quality===0?41:quality===3?155:110);
     const heading=along?(dir>0?0:Math.PI):dir*Math.PI/2;
     const size=street?.77:1;
     if(id===4)recordMedic(x,y,z);
@@ -241,9 +241,13 @@ function vehicles(){
             }
         }
     }
-    skids.instanceMatrix.needsUpdate=true;
+    for(const attr of [skids.instanceMatrix,lightColor,lightPosition]){
+        const count=attr===skids.instanceMatrix?skids.count:lampCount;
+        attr.clearUpdateRanges();
+        if(count){attr.addUpdateRange(0,count*attr.itemSize);attr.needsUpdate=true}
+    }
     vehicleLights.setDrawRange(0,lampCount);
-    lightColor.needsUpdate=lightPosition.needsUpdate=true;
+
     crowd(cx,cz);
     uploadTown();
 }

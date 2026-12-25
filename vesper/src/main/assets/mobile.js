@@ -1,5 +1,5 @@
-// Auto and Economy draw straight into the sRGB canvas. Keep the facade atlas,
-// sunlight and fog, with a much smaller shader and no intermediate framebuffers.
+// A single geometry pass feeds the edge filter in Auto and Economy.
+// Keep the facade atlas, reflected horizon, low fog and sunset lighting.
 const studioCity=towers.material,studioSky=sky.material;
 const streetShader=new T.ShaderMaterial({
     uniforms:wetUniforms,
@@ -30,7 +30,7 @@ const streetShader=new T.ShaderMaterial({
             view/=max(.1,d);
             vec3 c=paint.rgb;
             float side=abs(normal0.y),style=paint.a;
-            vec3 light=vec3(.29,.145,.072)*sun;
+            vec3 light=vec3(.53,.225,.064)*sun;
             if(style>3.5){
                 float id=floor(style-3.5);
                 vec2 uv=clamp(face/vec2(30.,15.)+.5,.005,.995);
@@ -49,13 +49,20 @@ const streetShader=new T.ShaderMaterial({
                 }
             }else if(style<.5 && side<.5){
                 float id=step(.49,fract(dot(floor(world.xz*.01),vec2(.71,.34))));
-                vec2 uv=fract(vec2(face.x/18.,world.y/18.25));
+                vec2 tc=vec2(face.x/18.,world.y/18.25);
+                vec2 uv=fract(tc);
                 uv.y=.081+.91*uv.y;
                 float width=abs(normal0.x)>.5?size0.z:size0.x;
                 float edge=min(width*.5-abs(face.x),size0.y*.5-abs(face.y));
-                vec3 pane=texture2D(towers,(uv+vec2(id,1.))*.5).rgb;
+                vec3 pane=textureGrad(towers,(uv+vec2(id,1.))*.5,dFdx(tc)*.5,dFdy(tc)*.5).rgb;
                 float rim=1.-abs(dot(normal0,view));
-                pane=pane*vec3(.82,.93,1.08)+vec3(.08,.14,.21)*rim*rim+light;
+                vec3 r=reflect(view,normal0);
+                float warm=max(0.,dot(r,solar));
+                float glow=warm*warm*warm*warm;
+                float band=1.-smoothstep(.0,.44,abs(r.y-.11));
+                vec3 sheen=vec3(.062,.164,.285)*(.27+rim+band);
+                sheen+=vec3(.78,.32,.076)*glow*glow*sunlightPower();
+                pane=pane*vec3(.82,.97,1.14)+sheen*(.16+.44*rim+.16*rainfall)+light*(.6+.58*pane.b);
                 c=mix(paint.rgb*.15,pane,smoothstep(.04,.94,edge));
             }else if(style>.5 && max(max(c.x,c.y),c.z)>.65){
                 c=c*1.1+.125;
@@ -65,7 +72,8 @@ const streetShader=new T.ShaderMaterial({
                 c=panel*vec3(.31,.38,.48)+c*.16+light*.64;
             }
             float fog=extinction(d,.46*world.y+.54*cameraPosition.y);
-            gl_FragColor=vec4(mix(c,mistColor(view),fog),1.);
+            c=mix(c,mistColor(view),fog);
+            gl_FragColor=vec4(c*c,1.);
         }`
 });
 const skyShader=new T.ShaderMaterial({
@@ -79,9 +87,10 @@ const skyShader=new T.ShaderMaterial({
             vec2 uv=vec2(atan(n.x,-n.z)*.159155+.56358,clamp((lat*.414+max(0.,lat-.095)*.88+.08594)*1.7067,.02,.997));
             vec3 cloud=texture2D(sunset,uv).rgb;
             float d=distance(solar,n);
-            vec3 c=mix(vec3(.02,.034,.09)+cloud.b*.13,cloud*vec3(1.,.72,.8),daylight);
+            vec3 c=mix(vec3(.02,.034,.09)+cloud.b*.13,cloud*cloud*vec3(1.09,.864,1.04)+vec3(.03,.07,.155),daylight);
             c=mix(c,vec3(.1,.17,.26)*(.55+.84*cloud.b),storm);
-            c+=sunlightPower()*vec3(1.,.58,.22)*(.48*exp(-d*7.)+1.6*(1.-smoothstep(.013,.015,d)));
-            gl_FragColor=vec4(mix(mistColor(n),c,smoothstep(-.075,.13,n.y)),1.);
+            c+=sunlightPower()*vec3(1.,.58,.22)*(.67*exp(-d*6.)+1.6*(1.-smoothstep(.013,.015,d)));
+            c=mix(mistColor(n),c,smoothstep(-.075,.13,n.y));
+            gl_FragColor=vec4(c*c,1.);
         }`
 });

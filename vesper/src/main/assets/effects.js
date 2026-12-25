@@ -1,7 +1,7 @@
 // Police share an immutable hull and material. Each car has its own pose.
-const cruiser=new T.Mesh(hulls[1],new T.ShaderMaterial({
+const cruiser=new T.Mesh(patrolHulls[1],new T.ShaderMaterial({
     uniforms:{...wetUniforms,livery:{value:new T.Vector3(.13,.21,.39)},power:{value:.76},braking:{value:0}},
-    vertexShader:craft.material.vertexShader,fragmentShader:craft.material.fragmentShader,side:T.DoubleSide
+    vertexShader:patrolDesign.material.vertexShader,fragmentShader:patrolDesign.material.fragmentShader,side:T.DoubleSide
 }));
 cruiser.scale.copy(craft.scale);
 // Narrow shafts taper from the headlamps into the rain.

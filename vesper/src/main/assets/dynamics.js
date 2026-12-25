@@ -1,8 +1,8 @@
 // SI units. The same thrust and braking forces act on all three chassis.
 const bodies=[
-    {name:'Стриж',kg:1120,color:[.1,2.1,1.65],paint:'#65ffda',description:'Быстро меняет курс. Легко сбить тараном.'},
-    {name:'Вектор',kg:1560,color:[1.18,1.18,1.32],paint:'#ccdaff',description:'Баланс тяги и устойчивости в поворотах.'},
-    {name:'Бастион',kg:2180,color:[2.65,.53,.12],paint:'#ff9864',description:'Дольше скользит. Уверенно теснит патруль.'}
+    {name:'Стриж',kg:1120,color:[.08,1.45,1.31],paint:'#65ffda',description:'Быстро меняет курс. Легко сбить тараном.'},
+    {name:'Вектор',kg:1560,color:[1.13,1.06,.955],paint:'#ccdaff',description:'Баланс тяги и устойчивости в поворотах.'},
+    {name:'Бастион',kg:2180,color:[1.89,.32,.052],paint:'#ff9864',description:'Дольше скользит. Уверенно теснит патруль.'}
 ];
 const activeHull=()=>bodies[career.body];
 const motion={lateral:0,vertical:0,angular:0,thrust:0,bank:0,nose:0,hit:0,slide:0,meters:0,

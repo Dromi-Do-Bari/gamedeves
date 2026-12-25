@@ -5,12 +5,17 @@ import android.os.Bundle;
 import android.webkit.WebView;
 import android.webkit.WebSettings;
 import android.view.View;
+import android.view.WindowManager;
 
 public class MainActivity extends Activity {
     private WebView city;
 
     @Override public void onCreate(Bundle state) {
         super.onCreate(state);
+        // The system can override the request for thermal or display constraints.
+        WindowManager.LayoutParams layout = getWindow().getAttributes();
+        layout.preferredRefreshRate = 60f;
+        getWindow().setAttributes(layout);
         city = new WebView(this);
         city.setWebChromeClient(new android.webkit.WebChromeClient());
         city.setBackgroundColor(0xff080919);

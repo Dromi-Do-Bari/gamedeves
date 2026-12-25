@@ -84,7 +84,9 @@ function showroom(){
     const sw=Math.min(size.x,Math.floor(size.y*w/h)),sh=Math.round(sw*h/w);
     renderer.setRenderTarget(null);
     renderer.setViewport(0,0,sw,sh);
+    clearCoat.uniforms.studio.value=true;
     renderer.render(showroomScene,showroomCamera);
+    clearCoat.uniforms.studio.value=false;
     map.getContext('2d').drawImage(renderer.domElement,0,size.y-sh,sw,sh,0,0,map.width,map.height);
     renderer.setViewport(0,0,size.x,size.y);
 }

@@ -39,7 +39,7 @@ function cityTile(i,j){
         const rgb=[(color>>16)/255,(color>>8&255)/255,(color&255)/255,style];
         matrix.makeScale(w,h,d).setPosition(x,y,z);
         transforms.push(...matrix.elements);colors.push(...rgb);
-        if(style===0 || style>=4 || h>7 && w<1 || y===46 && h===5){
+        if(style===0 || style>=4 || h>9 && w===.56 || y===46 && h===5){
             skyline.push(...matrix.elements);tints.push(...rgb);
         }
         if(h>=1.4 && (Math.max(w,d)>=8 || style===0) || style>=4 || h>8 && w>=.5){
@@ -232,9 +232,10 @@ let repack=true;
 function generate(cx,cz){
     shadowDirty=true;repack=true;
     placeVents(cx,cz);
-    for(const [key,t] of tiles)if(Math.abs(t.i-cx)>7||Math.abs(t.j-cz)>7)tiles.delete(key);
-    streetLights.length=activeTiles.length=0;
     const reach=quality===1?4:quality===0?6:7;
+    const cacheRadius=reach+1;
+    for(const [key,t] of tiles)if(Math.abs(t.i-cx)>cacheRadius || Math.abs(t.j-cz)>cacheRadius)tiles.delete(key);
+    streetLights.length=activeTiles.length=0;
     for(const [dx,dz] of offsets){
         if(Math.abs(dx)>reach || Math.abs(dz)>reach)continue;
         const t=cityTile(cx+dx,cz+dz);
@@ -243,14 +244,26 @@ function generate(cx,cz){
         if(t.light)streetLights.push(...t.light);
     }
 }
+// Amortise the next row across frames, bounded by one missing block per
+// presentation. Geometry, radar and collisions keep sharing the same cache.
+let borderCursor=0;
+function warmBorder(){
+    if(groundSpeed()<4)return;
+    const r=quality===1?4:quality===0?6:7;
+    const i=Math.floor(pos.x/100),j=Math.floor(pos.z/100);
+    const right=pos.x-i*100>50?1:-1,back=pos.z-j*100>50?1:-1;
+    const along=borderCursor++%(4*r+2);
+    if(along%2)cityTile(i+(r+1)*right,j+(along>>1)-r);
+    else cityTile(i+(along>>1)-r,j+(r+1)*back);
+}
 function packCity(){
     camera.getWorldDirection(viewDir);
     const eye=camera.position;
     if(!repack && packedAt.distanceToSquared(eye)<324 && packedDir.dot(viewDir)>.996)return;
     repack=false;packedAt.copy(eye);packedDir.copy(viewDir);
     cityFrustum.setFromProjectionMatrix(matrix.multiplyMatrices(camera.projectionMatrix,camera.matrixWorldInverse));
-    const near=lean()?2:[4,2,16,24][quality];
-    const far=lean()?4:[6,4,24,36][quality];
+    const near=lean()?0:[1,0,16,24][quality];
+    const far=lean()?1:[4,1,24,36][quality];
     let count=0;
     for(const tile of activeTiles){
         const {b,range2}=tile;
@@ -261,10 +274,12 @@ function packCity(){
             if(!cityFrustum.intersectsBox(viewBounds))continue;
         }
         const distant=range2>far;
-        const horizon=quality<2 && range2>(lean()?7:12);
+        const horizon=quality<2 && range2>(lean()?5:9);
         const colors=horizon?tile.tints:distant?tile.farColors:tile.colors;
         const matrices=horizon?tile.skyline:distant?tile.farMatrices:tile.matrices;
-        const n=distant || range2<=near?colors.length/4:tile.shell;
+        // Only the closest service decks need individual railings and pipes.
+        const detailed=range2<=near && (quality>=2 || eye.y<46 || range2===0);
+        const n=distant || detailed?colors.length/4:tile.shell;
         towers.instanceMatrix.array.set(matrices.subarray(0,n*16),count*16);
         params.array.set(colors.subarray(0,n*4),count*4);
         count+=n;

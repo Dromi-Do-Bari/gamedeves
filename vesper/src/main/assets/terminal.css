@@ -117,3 +117,14 @@ body.paused :is(header,footer,#hud,#zone,#drift){visibility:hidden}
 .learning[data-step="5"] :is(#drift,#gas){visibility:hidden}
 
 #drift.entry{background:#0b4759;border-color:#94fff6;color:#bcfffc}
+#photo{position:absolute;inset:0;z-index:5;cursor:grab;color:white}
+#photo.clean>*{visibility:hidden}
+#photo button,#photoGarage{border-radius:8px;font-weight:750;background:#061221da}
+#photoBar{position:absolute;inset:5% 4% auto;display:flex;align-items:center;justify-content:space-between;text-shadow:0 2px 6px #000}
+#photoBar small{color:#ffdc94;letter-spacing:3px}
+#poses{position:absolute;bottom:5%;left:50%;transform:translateX(-50%);display:flex;gap:6px;white-space:nowrap}
+#poses button{padding:9px 16px}
+#poses [aria-pressed=true]{color:#111624;background:#ffdd9e;border-color:#fff2ce}
+#photoGarage{position:absolute;right:9px;top:10px;font-size:.92em;padding:8px;color:#ffdc94}
+#photoMenu{color:#ffdf91;border-color:#ffbf69}
+@media(max-height:360px){#poses button,#exitPhoto{padding:7px 12px}}

@@ -74,7 +74,7 @@ function dispatchUnit(c,u,ram){
     if(first){resetWaves(c,1);c.duration=c.joined=c.peak=c.lock=0}
     u.role=c.joined;
     u.kg=u.role===2?2180:1840;
-    u.model.geometry=u.role===2?hulls[2]:hulls[1];
+    u.model.geometry=u.role===2?patrolHulls[2]:patrolHulls[1];
     u.lost=0;u.alert=first?1.35:.65;
     c.crew.push(u);c.joined++;
     c.peak=Math.max(c.peak,c.crew.length);
@@ -194,7 +194,7 @@ function showPatrol(){
         if(d2<11){u.model.visible=false;continue}
         const far=d2>detailRange*detailRange;
         const body=u.role===2 && c.crew.includes(u)?2:1;
-        u.model.geometry=(far?distantCruisers:hulls)[body];
+        u.model.geometry=(far?distantCruisers:patrolHulls)[body];
         for(const part of u.model.children)part.visible=!far || !!part.userData.beacon;
     }
     patrolLight((c.target||c.nearest)?.model);
