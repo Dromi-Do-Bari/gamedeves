@@ -22,7 +22,7 @@ function unlockDrive(){
             return {osc,gain:gain.gain,freq:type?osc.frequency:filter.frequency};
         }
         driveAudio={ctx,master:master.gain,motor:source('triangle'),whine:source('sine'),
-            wind:source(),siren:source('sine'),source};
+            wind:source(),slip:source(),siren:source('sine'),source};
     }
     const ctx=driveAudio.ctx;
     if(ctx.state==='suspended')ctx.resume().catch(()=>{});
@@ -39,21 +39,22 @@ $('sound').onclick=()=>{
 function mixDrive(){
     if(!driveAudio || !enabled)return;
     const {ctx,master,motor,whine,wind,siren}=driveAudio;
-    const now=ctx.currentTime,v=Math.abs(speed);
+    const now=ctx.currentTime,v=groundSpeed();
     function mix(channel,gain,hz){
         channel.gain.setTargetAtTime(gain,now,.08);channel.freq.setTargetAtTime(hz,now,.053);
     }
-    master.setTargetAtTime(run?.phase==='result'?0:.72,now,.055);
-    mix(motor,.043+.041*motion.thrust,44+v*1.14);
+    master.setTargetAtTime(.72,now,.055);
+    mix(motor,.043+.041*motion.thrust,(44+v*1.14)*Math.sqrt(1560/activeHull().kg));
     mix(whine,.008+.00019*v,115+v*3.86+motion.thrust*44);
     mix(wind,v*.0014,320+v*15);
-    const danger=!run && cityPatrol.target?clamp(1-cityPatrol.target.at.distanceTo(pos)/165,0,1):run?.active?clamp(1-run.gap/114,0,1):run?.phase==='intro' && run.shot>3.64 && run.shot<5.12?.7:0;
+    mix(driveAudio.slip,.14*motion.slide*clamp(Math.abs(motion.lateral)/20,0,1),700+v*33);
+    const danger=cityPatrol.target?clamp(1-cityPatrol.range/165,0,1):0;
     mix(siren,danger*.069,656+Math.sin(time*7.3)*190);
 }
-function raceSound(type){
+function soundFX(type){
     if(!driveAudio || !enabled)return;
-    const fx={wreck:[null,4400,53,1.42,.88],pass:[null,270,1620,.53,.18],boost:[null,2200,240,.49,.21],hit:[null,580,80,.23,.49],gate:['sine',580,1170,.16,.13],
-        go:['triangle',245,750,.29,.15],caught:['triangle',280,53,.81,.2],finish:['sine',280,920,.47,.12],alert:['sine',456,816,.3,.11]};
+    const fx={boost:[null,2200,240,.49,.21],hit:[null,580,80,.23,.49],
+        caught:['triangle',280,53,.81,.2],escape:['sine',280,920,.47,.12],alert:['sine',456,816,.3,.11]};
     const [wave,start,end,len,volume]=fx[type],a=driveAudio.source(wave),now=driveAudio.ctx.currentTime;
     a.freq.setValueAtTime(start,now);a.freq.exponentialRampToValueAtTime(end,now+len);
     a.gain.setValueAtTime(0,now);a.gain.linearRampToValueAtTime(volume,now+.009);a.gain.exponentialRampToValueAtTime(.0001,now+len);

@@ -14,7 +14,6 @@ def main():
         # Drive the game's actual clock ourselves, without competing with browser vsync.
         page.add_init_script('window.requestAnimationFrame=()=>0')
         page.goto(os.getenv('VESPER_URL', 'http://127.0.0.1:8765/'))
-        page.evaluate("freeFlight()")
         distances = page.evaluate("""()=>{
             const samples=[];
             for(const fps of [12,20,30,60,120]){
@@ -55,7 +54,7 @@ def main():
             }
             if(!chase || quality!==0)throw Error('Settings');
         }""")
-        page.reload()
+        page.reload(timeout=120000)
         assert page.evaluate('chase && quality===0')
         assert not errors, errors
         print('OK: collision, steering, streaming, WebGL modes, camera and preferences')

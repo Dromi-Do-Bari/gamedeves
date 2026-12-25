@@ -112,15 +112,7 @@ function drawReflection(){
     const edge=Math.min(Math.abs(x-100*Math.round(x/100)),Math.abs(z-100*Math.round(z/100)));
     const road=quality===3?clamp((16-edge)/9,0,1)*clamp((60-y)/32,0,1):0;
     wetUniforms.mirrorLevel.value=.5+road*4.5;
-    // Reuse the water pass for the sloped wet deck under the racers.
-    // Reflect position, view and up across the same world-space plane.
-    const u=wetUniforms;
-    if(u.hallMirror.value){
-        planeNormal.copy(u.hallNormal.value);
-        planeTop.copy(u.hallCenter.value).addScaledVector(planeNormal,-5.295);
-    }else{
-        planeNormal.set(0,1,0);planeTop.set(0,u.mirrorLevel.value,0);
-    }
+    planeNormal.set(0,1,0);planeTop.set(0,wetUniforms.mirrorLevel.value,0);
     cam.position.copy(camera.position).sub(planeTop).reflect(planeNormal).add(planeTop);
     cam.up.set(0,1,0).applyQuaternion(camera.quaternion).reflect(planeNormal);
     camera.getWorldDirection(refDir).reflect(planeNormal);
@@ -137,7 +129,7 @@ function drawReflection(){
 }
 function renderCity(dt){
     forecast(dt);
-    const rush=run?.phase==='run'?clamp((speed-63)/108+(run.boost>0?.6:0),0,1):0;
+    const rush=clamp((groundSpeed()-49)/110+(motion.burst>0?.62:0)+motion.slide*.12,0,1);
     compose.uniforms.rush.value=damp(compose.uniforms.rush.value,rush,9,dt);
     if(quality===0 && dt>0){
         frameSum+=Math.min(.1,dt);frameCount++;
@@ -150,8 +142,7 @@ function renderCity(dt){
     }
     wetUniforms.clock.value=time;
     updateRain();
-    wetUniforms.hallMirror.value=quality===3 && wetUniforms.hallWeight.value>0;
-    wetUniforms.reflecting.value=quality>=2 && !wetUniforms.hallMirror.value;
+    wetUniforms.reflecting.value=quality>=2;
     if(quality===3)sunlightPass();
     if(quality>=2)drawReflection();
     renderer.setRenderTarget(quality===1?null:colorFrame);

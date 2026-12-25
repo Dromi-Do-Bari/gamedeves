@@ -16,7 +16,6 @@ def main():
             if(!localStorage.vesperQuality)localStorage.vesperQuality='2';''')
         page.goto(os.getenv('VESPER_URL', 'http://127.0.0.1:8765/'))
         page.evaluate("""()=>{
-            freeFlight();
             career.credits=125;
             speed=18;
             suspendFlight();

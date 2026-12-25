@@ -2,7 +2,7 @@
 #dispatch{display:flex;align-items:center;gap:8px;color:#97ffee;background:#061925ed;font-weight:800;border-color:#509392}
 #actions{display:flex;gap:10px}
 #pause{min-width:44px}
-#route small{margin:0 0 3px;letter-spacing:1px}
+#signal small{margin:0 0 3px;letter-spacing:1px}
 #notice{position:absolute;left:50%;transform:translateX(-50%);white-space:nowrap;z-index:1}
 #notice{top:26%;background:#061024eb;padding:9px 16px;color:#fff4b5;border-left:3px solid #ffdb74;pointer-events:none}
 #terminal{position:absolute;inset:0;background:linear-gradient(115deg,#050c1afb,#081728e8 70%,#1a1731ee);display:grid;place-items:center;z-index:3;letter-spacing:0}
@@ -16,23 +16,18 @@
 #terminal #consoles{display:grid;grid-template-columns:42% 1fr;gap:3vw;min-height:0;flex:1}
 #mapWrap{position:relative;overflow:hidden;border:1px solid #334964;border-radius:13px;background:#0a1a2c}
 #map{display:block;width:100%;height:100%}
-#mapCaption{position:absolute;bottom:0;left:0;right:0;background:linear-gradient(transparent,#041224 40%);padding:26px 14px 12px;color:#b5cbe6;font-size:.95em}
+#mapCaption{pointer-events:none;position:absolute;bottom:0;left:0;right:0;background:linear-gradient(transparent,#041224 40%);padding:26px 14px 12px;color:#b5cbe6;font-size:.95em}
 #mapCaption strong{display:block;color:white;font-size:1.26em;margin:4px 0}
 #panel{display:flex;flex-direction:column;gap:2.4vh;justify-content:center;min-height:0}
 #panel h2{font-size:1.45em;margin:0}
 #panel p{font-weight:500;line-height:1.45;color:#c3d5ec}
 #panel button{padding:1.8vh 1.6vw;text-align:left;background:#102338;letter-spacing:0;border:1px solid #354f69;border-radius:10px}
 #panel button:not(:disabled):active{background:#27525b}
-#panel button:disabled{opacity:.68}
-#panel button.primary{background:#75ffe1;color:#041529;text-align:center;border:0}
-#panel button.danger{color:#ff9daf;text-align:center;background:none;border-color:#ac6373}
+#panel button:disabled{opacity:.82}
 #panel strong{display:block;font-size:1.23em;margin:3px 0;color:#f5fbff}
 #panel em{font-size:1.2em;float:right;font-style:normal;color:#ffda8b}
 #panel small{margin:0;font:800 .85em system-ui;letter-spacing:1px}
 #panel span{color:#b4cbe0;font-size:.97em;font-weight:500}
-#panel .long small{color:#ff98b3}
-#panel .long{border-left:3px solid #ff98b3}
-#panel .short{border-left:3px solid #75ffe1}
 #menu{z-index:2}
 @media(max-height:350px){
     #panel{gap:1.5vh}
@@ -43,15 +38,15 @@
 @media(max-width:680px){
     #dispatch{padding:9px}
     #pedals button{font-size:.87em;letter-spacing:0}
-    #route{font-size:.93em}
+    #signal{font-size:.93em}
     #district{font-size:1.25em;letter-spacing:1px}
     #info{padding:6px 9px}
     #panel strong{font-size:1.06em}
 }
-body.in-panel header,body.in-panel footer,body.in-panel #zone,body.in-panel #hud{visibility:hidden}
+
 #notice{top:auto;bottom:23%;border-radius:4px;text-shadow:0 2px 6px #000}
-#terminal{background:linear-gradient(112deg,#030b1bf7 22%,#07152ef0 67%,#1d103bed)}
-#route{position:absolute;left:50%;transform:translateX(-50%);white-space:nowrap}
+#terminal{background:linear-gradient(112deg,#030b1b 22%,#07152e 67%,#1d103b)}
+#signal{position:absolute;left:50%;transform:translateX(-50%);white-space:nowrap}
 #pause{margin-left:auto}
 #actions{margin-left:auto}
 @media(max-height:350px){
@@ -68,65 +63,36 @@ body.in-panel header,body.in-panel footer,body.in-panel #zone,body.in-panel #hud
     #menu p{line-height:1.46}
     #menu button{padding:8px}
 }
-#film,#skip,#startTip,#nitro,#result{position:absolute}
-#film{display:none;pointer-events:none;inset:0;border-block:8vh solid #03040a;text-shadow:0 2px 6px black}
-body:is([data-phase=intro],[data-phase=outro],[data-phase=wreck]) #film{display:block}
-body:is([data-phase=intro],[data-phase=outro],[data-phase=wreck],[data-phase=result]) :is(header,footer,#hud,#notice,#zone){display:none}
-#titles{position:absolute;left:6%;bottom:18%;font-size:clamp(16px,3vw,42px);border-left:4px solid #6affdb;padding-left:.7em}
-#titles small{font-size:.52em;letter-spacing:3px}
-#caption{position:absolute;text-align:center;bottom:4%;left:18%;right:18%;font-size:1.04em}
-#skip{right:3.5%;top:10%;font-size:.92em;padding:8px 12px}
-#startTip{bottom:27%;left:4%;font-size:1.06em;pointer-events:none;text-shadow:0 1px 5px #000;background:#07121cd9;padding:12px;border-left:3px solid #81ffeb}
-#startTip small{margin:5px 0 0;letter-spacing:1px}
-#nitro{right:4%;bottom:35%;width:32vmin;height:12vmin;min-height:36px;color:#ffe89f;border:1px solid #ffe89f;background:linear-gradient(90deg,#60441de6 var(--charge),#061222de var(--charge));font-weight:900;padding:0;letter-spacing:.3px}
-#nitro.empty{color:#a7adbf;border-color:#909cb0}
-#nitro:active{box-shadow:0 0 28px #ffa539}
-#result{inset:0;display:grid;place-items:center;background:linear-gradient(90deg,#03071bf2,#0d132567)}
-#result>div{width:88%;max-width:820px}
-#result h1{font-size:clamp(26px,5vw,75px);font-style:italic}
-#result p{font-size:1.3em}
-#prize{color:#ffdc81;margin-bottom:4vh}
-#replay{background:#75ffe1;color:#041529}
-#guidance{max-width:min(87vw,760px)}
-.racing #info strong{font:italic 950 1.76em system-ui}
-.racing #district{font-size:1.13em;letter-spacing:1px}
-.racing #route{font:700 1.15em monospace}
-.racing #route small{margin:0;color:#7affe5;font-size:1.03em}
-.racing #backView{padding:9px}
-.racing #route{min-width:9em}
-#panel .short{border-color:#75ffe1}
-@media(max-height:350px){
-    #guidance{line-height:1.36}
-    #result button{padding:8px}
-    #backView{font-size:.87em}
-    .racing #route{min-width:7em}
-    #notice{padding:5px 10px}
-}
-
-body.paused :is(#skip,#film,#startTip,#result,#nitro){visibility:hidden}
-body.paused:not(.observing) :is(header,footer,#hud,#zone){visibility:hidden}
-#menu{padding:3vh 2vw}
-@media(max-width:600px){
-    #startTip{padding:7px;font-size:.95em}
-    .racing #route{min-width:6.5em;padding-inline:5px}
-    .racing #district{font-size:.98em}
+body.paused :is(header,footer,#hud,#zone,#drift){visibility:hidden}
+#panel button{border-left:3px solid var(--paint,#44677a)}
+#panel button.chosen{background:#18344b;border-color:var(--paint)}
+#panel button.chosen strong{color:var(--paint)}
+#map{cursor:grab}
+#map:active{cursor:grabbing}
+#mapCaption{padding:18px 12px 10px}
+#mapCaption small{letter-spacing:1px}
+#guidance{max-width:min(86vw,760px);font-size:.98em;line-height:1.55}
+#backView{padding:9px}
+#signal{background:#031421db;border-bottom:2px solid #67eed4;min-width:10em}
+#signal.wanted{border-color:#ff5974}
+#signal.wanted small{color:#ff8296}
+#info strong{font:italic 950 1.76em system-ui}
+#drift{position:absolute;bottom:35%;right:4%;width:max(132px,36vmin);height:max(40px,13vmin);padding:0;
+    background:#082635ed;color:#83ebff;border-color:#70dffb;font-size:1.1em;font-weight:900}
+#drift small{color:inherit;font:600 .71em system-ui;letter-spacing:0;margin:1px 0 0}
+#drift.held,#drift:active{box-shadow:0 0 24px #31c5ff87;background:#10495d}
+#drift.ready{background:#ffcf6a;color:#261f11;border-color:#ffeec5;box-shadow:0 0 26px #ffae5188}
+#notice{top:28%;font-size:.9em;padding:6px 11px}
+@media(max-width:700px){
     #actions{gap:4px}
-    #pause{min-width:35px}
-    #result button{margin:2px}
-    #nitro{font-size:.91em;width:max(97px,32vmin)}
+    #backView,#dispatch,#pause{padding:8px;font-size:.88em}
+    #signal{padding:6px;min-width:9em}
+    #info{padding:4px 8px}
 }
-#cutSkip{position:absolute;left:4%;bottom:8%;background:#03091bce;border-color:#ffc962;color:#ffdc91;font-size:.86em;padding:8px 11px}
-.stunt:not(.paused)::after{content:"";position:absolute;inset:0;pointer-events:none;border-block:3.3vh solid #03040a}
-.paused #cutSkip{display:none}
-@media(max-height:350px){#menu{gap:4px}#menu button{padding:7px;font-size:10px}}
-.racing #notice{left:4%;top:49%;transform:none;font-size:.92em;padding:6px 9px}
-.stunt #notice{display:none}
-#detour{position:absolute;top:35%;left:4%;padding:8px 11px;background:#061727ee;color:#8effe9;border-color:#65baaf;font-size:.95em;font-weight:800}
-#detour.open{color:#ffdc91;border-color:#ffc962}
-.paused #detour{display:none}
-body:not(.racing) #backView{padding:9px}
-@media(max-width:680px){
-    #actions{gap:4px}
-    body:not(.racing) #backView{padding:7px;font-size:.86em}
-    #detour{padding:6px 9px}
+@media(max-height:360px){
+    #panel button{padding:1.25vh 1.5vw}
+    #mapCaption{font-size:.92em}
+    #menu{gap:5px}
+    #menu button{padding:8px 7px;font-size:.92em}
+    #guidance{line-height:1.35}
 }

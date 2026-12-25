@@ -1,6 +1,6 @@
 // The fuselage, air intakes, thrusters and lights share a single draw call.
 // +Z points toward the tail, the craft flies along -Z.
-function buildCar(){
+function buildCar(body=1){
     const coords=[],colors=[],types=[];
     const paint=0x9caabd, dark=0x101827, frame=0x3e495a, glass=0x051322;
     const red=0xff132c, ice=0x43f5ff, amber=0xff7935;
@@ -81,6 +81,11 @@ function buildCar(){
         bar(s*1.7,.86,2.76,.075,.34,.83,dark);
         bar(s*1.7,.86,3.186,.064,.24,.035,red,3);
         bar(s*1.89,.33,-.57,.42,.13,.25,dark);
+        // Flush access panels, side repeaters and sill vents.
+        bar(s*1.755,.13,-.45,.045,.045,2.1,dark);
+        bar(s*1.775,.21,.08,.056,.06,.36,frame);
+        bar(s*1.82,-.18,.18,.068,.04,1.53,ice,2);
+        for(let i=0;i<5;i++)bar(s*1.94,.08,1.55+i*.139,.06,.44,.066,dark);
         bar(s*1.95,.36,-.43,.22,.06,.025,glass,1);
         // Concentric ceramic exhaust nozzles.
         function band(z,r){
@@ -103,6 +108,31 @@ function buildCar(){
     for(let i=0;i<5;i++)bar(0,.58+i*.09,2-i*.245,2.2,.042,.082,dark);
     bar(0,.995,1,.75,.048,.046,red,3);
     bar(0,-.52,1,2.74,.06,3.47,ice,4);
+    if(body===0){
+        // Tall swept stabilisers and a cantilevered split wing.
+        for(const s of [-1,1]){
+            loft(s*1.73,[[1.27,.05,.54,.63,.03],[2.98,.09,.66,1.33,.06],[3.32,.05,.98,1.35,.03]],paint);
+            bar(s*1.73,1.18,3.33,.088,.29,.03,ice,2);
+            bar(s*1.34,.97,2.9,1.36,.083,.46,dark);
+            bar(s*1.34,.97,3.14,1.32,.04,.03,ice,2);
+        }
+    }else if(body===2){
+        // Outboard impact rails, layered hood and external heat sinks.
+        for(const s of [-1,1]){
+            loft(s*1.89,[[-3.23,.14,-.38,.22,.07],[-1.95,.28,-.48,.5,.13],[.93,.29,-.51,.49,.09],[2.4,.32,-.49,.73,.11],[3.18,.24,-.26,.59,.1]],paint);
+            bar(s*2.15,-.02,.08,.23,.33,5.78,dark);
+            bar(s*2.274,.064,.08,.02,.055,5.61,frame);
+            bar(s*2.282,-.065,.6,.025,.034,1.03,amber,2);
+            for(let i=0;i<5;i++)bar(s*2.21,.36,1.2+i*.24,.046,.33,.13,dark);
+            for(const z of [-2.46,2.32])bar(s*2.28,-.076,z,.04,.05,.35,ice,2);
+            bar(s*1.91,.56,3.21,.41,.068,.04,red,3);
+            bar(s*1.94,.34,3.21,.24,.072,.04,amber,2);
+            for(let i=0;i<5;i++)bar(s*1.9,.75,2+i*.19,.45,.095,.085,frame);
+            bar(s*.72,.9,1.36,.22,.11,1.48,dark);
+            bar(s*.82,-.22,-3.6,1.53,.22,.26,frame);
+        }
+        for(let i=0;i<4;i++)bar(0,.69+i*.09,2.12-i*.234,2.21,.072,.13,frame);
+    }
     const geometry=new T.BufferGeometry();
     for(const [name,array,size] of [['position',coords,3],['base',colors,3],['kind',types,1]])
         geometry.setAttribute(name,new T.Float32BufferAttribute(array,size));
@@ -120,8 +150,8 @@ function buildCar(){
             gl_Position=projectionMatrix*viewMatrix*vec4(p,1.);
         }`,
         fragmentShader:atmosphere+lightingGLSL+`
-        uniform float braking,power;uniform vec3 livery,hallTint,hallAxis,hallCenter,impactOrigin;
-        uniform float hallWeight,blast;
+        uniform float braking,power;uniform vec3 livery,impactOrigin;
+        uniform float blast;
         varying vec3 color0,p,n,body;varying float mode;
         void main(){
             vec3 normal=normalize(n)*(gl_FrontFacing?1.:-1.);
@@ -161,17 +191,6 @@ function buildCar(){
             vec3 halfRay=normalize(solar-view);
             float spec=pow(max(0.,dot(normal,halfRay)),mix(112.,310.,wet));
             c+=vec3(1.,.73,.45)*spec*sun*(.14+.52*rainfall);
-            if(hallWeight>0.){
-                vec3 across=vec3(-hallAxis.z,0.,hallAxis.x);
-                float longitudinal=dot(p-hallCenter,hallAxis);
-                float lamp=abs(mod(longitudinal+3.,6.)-3.);
-                float bands=abs(mod(longitudinal+dot(r,hallAxis)*6.+3.,6.)-3.);
-                float gloss=exp(-bands*5.)*max(0.,r.y+.15);
-                float streak=pow(max(0.,abs(dot(r,across))),9.);
-                vec3 bounce=vec3(.09,.54,.73)*(.21+streak*.67);
-                bounce+=hallTint*((.25+normal.y*.17)*exp(-lamp*.97)+gloss*.93);
-                c=mix(c,c*.48+bounce,hallWeight);
-            }
             c+=vec3(1.,.36,.08)*blast/(1.+.14*dot(p-impactOrigin,p-impactOrigin));
             c+=patrolFlash(p,normal);
             if(mode>1.5)c=color0*(mode<2.5?1.2:mode<3.5?.92+.72*braking:.84+.66*power);
@@ -193,6 +212,11 @@ function buildCar(){
 const craft=buildCar();
 craft.scale.setScalar(.81);
 scene.add(craft);
+const hulls=bodies.map((_,i)=>i===1?craft.geometry:buildCar(i).geometry);
+function fitBody(){
+    craft.geometry=hulls[career.body];
+    craft.material.uniforms.livery.value.fromArray(activeHull().color);
+}
 // Soft plume cores use a shared radial texture. Exhaust length tracks throttle.
 const plumes=[];
 for(const side of [-1,1]){
@@ -224,7 +248,8 @@ function followCamera(delta){
     const t=clamp(remainder/tick,0,1),dt=Math.min(.1,delta);
     vehiclePose.lerpVectors(lastPose,pos,t);
     const heading=lastYaw+(yaw-lastYaw)*t;
-    viewYaw=followSnap?heading:damp(viewYaw,heading,chase?11:25,dt);
+    const focus=heading+(chase?motion.slip*motion.slide*.61:0);
+    viewYaw=followSnap?focus:damp(viewYaw,focus,chase?11:25,dt);
     viewPitch=followSnap?pitch:damp(viewPitch,pitch,14,dt);
     followSnap=false;
     const hit=motion.hit*.025*Math.sin(time*56);
@@ -244,17 +269,17 @@ function followCamera(delta){
     if(chase){
         // Retract on obstruction immediately. Ease back out once the path is clear.
         direction.set(0,.168,1).normalize().applyEuler(camera.rotation);
-        let target=10.4+v*.022;
+        let target=10.4+v*.022+motion.slide*2.25;
         const p=vehiclePose;
         for(let d=.6;d<=target;d+=.6){
-            if(!navigable(p.x+direction.x*d,p.y+direction.y*d,p.z+direction.z*d)){target=d-.55;break}
+            if(!safe(p.x+direction.x*d,p.y+direction.y*d,p.z+direction.z*d)){target=d-.55;break}
         }
         boom=Math.min(target,damp(boom,target,6,dt));
         camera.position.addScaledVector(direction,boom);
         craft.visible=boom>5.6;
     }
     camera.position.y+=bob*.33;
-    const fov=damp(camera.fov,64+Math.min(8,v*.12),6,dt);
+    const fov=damp(camera.fov,64+Math.min(9,v*.12)+motion.slide*3+(motion.burst>0?8:0),6,dt);
     if(Math.abs(camera.fov-fov)>.002){camera.fov=fov;camera.updateProjectionMatrix()}
     sky.position.copy(camera.position);
 }

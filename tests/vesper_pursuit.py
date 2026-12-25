@@ -1,4 +1,4 @@
-"""Portal collisions, pursuit shots and recovery on the actual WebView scripts."""
+"""Street patrol visibility, pursuit, escape, arrest and two-body momentum."""
 import os
 from playwright.sync_api import sync_playwright
 
@@ -12,105 +12,69 @@ def main():
         page.on('pageerror', lambda e: errors.append(str(e)))
         page.on('console', lambda m: errors.append(m.text) if m.type == 'error' else None)
         page.add_init_script("""window.requestAnimationFrame=()=>0;
-            window.step=n=>{for(let i=0;i<Math.round(n*20);i++)advance(.05)};
+            window.step=n=>{for(let i=0;i<Math.round(n*10);i++)advance(.1)};
             window.check=(ok,what)=>{if(!ok)throw Error(what)};
         """)
         page.goto(os.getenv('VESPER_URL', 'http://127.0.0.1:8765/'), timeout=90000)
-        page.evaluate("""()=>{
-            for(const t of courses){
-                beginRace(t.index,true);
-                check(t.halls.length===3+t.index,'number of buildings');
-                for(const [i,h] of t.halls.entries()){
-                    check(t.gates.every(g=>g.d<h.front-4 || g.d>h.exit+4),'overlapping marker');
-                    check(t.corners.every(c=>Math.abs(h.d-c.d)>80),'bent concourse');
-                    const mesh=concourses[i];
-                    check(mesh.count<=mesh.instanceMatrix.count,'building capacity');
-                    for(const d of [h.front,h.d,h.exit]){
-                        const p=t.sample(d,0,0,new THREE.Vector3());
-                        mesh.worldToLocal(p);
-                        check(Math.hypot(p.x,p.y)<.02,'aperture not aligned with track');
-                    }
-                }
-            }
-            window.approach=(x,y,v)=>{
-                beginRace(0,true);racePhase('run');
-                run.d=run.track.halls[0].front-.09;
-                run.side=x;run.up=y;run.next=1;speed=v;
-                advance(tick);
+        results = page.evaluate("""()=>{
+            const c=cityPatrol;
+            const start=()=>{
+                release();clearPatrol();reset();keys.KeyW=true;step(3.9);
+                check(c.target && c.target.model.visible && !c.lock,'visible speeding trigger');
             };
-            for(const x of [-6.65,6.65]){
-                approach(x,0,37);
-                check(!run.wreck && run.entered && !run.clean && speed<23,'slow scrape');
-                approach(x,0,108);
-                check(run.wreck && run.phase==='wreck','swept facade');
+            // A legal pass and a brief speed spike are not sufficient.
+            clearPatrol();reset();pos.z=-140;speed=39;step(1);
+            check(c.range<25 && !c.target,'legal pass');
+            speed=47;step(.2);check(!c.target,'short observation');
+            start();
+            const clock=c.clock;suspendFlight();advance(.2);check(c.clock===clock,'pause');
+            check($('next').disabled,'no city switch while pursued');
+            openTerminal();check([...panel.children].filter(b=>b.tagName==='BUTTON').every(b=>b.disabled),'chassis lock');
+            resumeFlight();keys.KeyW=true;
+            const wallet=career.credits;
+            step(8);
+            check(c.crew.length===2 && !c.lock && c.crew.every(u=>u.model.visible),'actual backup');
+            step(20);
+            check(!c.target && c.rest>0 && speed>50 && c.peak===3,'outrun');
+            check(career.escapes===1 && career.credits>wallet && career.longest>10,'reward');
+            const paid=career.credits;
+            start();
+            step(.7);keys.KeyW=false;keys.KeyS=true;step(.7);keys.KeyS=false;step(2);
+            check(c.lock>0 && c.target,'capture timer');
+            step(3);check(!c.target && c.rest>0 && !speed && !c.lock,'stop and release');
+            check(career.credits===paid && career.escapes===1,'no fine or escape pay');
+            start();
+            stopMotion();keys.KeyW=false;
+            const unit=c.target;
+            for(const x of [100,-100]){
+                pos.set(x,83,-300);
+                if(pos.distanceTo(unit.at)<155 && !lineOfSight(unit.at,pos))break;
             }
-            approach(0,4.4,68);
-            check(run.wreck && run.wrecks===1,'roof');
-            approach(5.47,0,70);run.laneSpeed=15;
-            advance(.025);
-            check(run.side<=clearSide && run.laneSpeed<0 && speed>50 && run.spark,'glancing wall');
-            approach(0,0,70);
-            check(run.cut?.kind==='hall' && run.entered && run.bonus===15,'hall shot');
-            keys.KeyD=true;keys.KeyW=true;
-            const at=run.clock;advance(.2);directRace(.05);
-            check(run.side>0 && Math.abs(run.clock-at-.2)<1e-6 && speed>70 && wetUniforms.hallWeight.value>0,'live controls');
-            const t=run.cut.elapsed;
-            suspendFlight();advance(.2);check(t===run.cut.elapsed,'cut pause');
-            resumeFlight();
+            check(safe(pos.x,pos.y,pos.z) && pos.distanceTo(unit.at)<155 && !lineOfSight(unit.at,pos),'cover');
+            step(2.8);check(c.target && !c.lock,'blocked sight');
+            step(.5);check(!c.target && c.rest>0 && career.escapes===2,'lost sight');
+
+            // A deliberate low-speed ram is a separate cause of pursuit.
+            clearPatrol();reset();pos.set(4,84,-148);speed=36;
+            advance(tick);check(c.target && speed<36 && c.target.velocity.z< -18,'ram');
+            clearPatrol();
+            const response=bodies.map((b,i)=>{
+                reset();career.body=i;
+                const u={at:new THREE.Vector3(0,83,-5.44),kg:1840,velocity:new THREE.Vector3(0,0,-12)};
+                speed=58;motion.lateral=4;
+                const before=speed*b.kg+12*u.kg;
+                check(cruiserImpact(u),'swept hull');
+                check(speed>0 && speed<58 && motion.lateral===4,'normal impulse');
+                check(Math.abs(speed*b.kg-u.velocity.z*u.kg-before)<.00001,'linear momentum');
+                const v=speed;cruiserImpact(u);check(speed===v,'separating pair');
+                return [b.kg,Math.round(speed*10)/10,Math.round(-u.velocity.z*10)/10];
+            });
+            check(response[0][1]<response[1][1] && response[1][1]<response[2][1],'mass response');
+            return response;
         }""")
-        page.tap('#cutSkip')
-        assert page.evaluate("!run.cut && run.phase==='run'")
-        page.evaluate("""()=>{
-            // One separating pair must receive no additional impulse. A normal
-            // impact transfers forward speed, a sideswipe preserves it.
-            function contact(side,d,v,vx){
-                beginRace(0,true);racePhase('run');speed=74;
-                const b={d,side,v,vx,up:0,vy:0,kickX:0,kickY:0};
-                carContact(run,b);return b;
-            }
-            const away=contact(2.95,0,74,8);
-            check(!away.kickX && speed===74,'separating pair');
-            const glancing=contact(2.9,0,74,-12);
-            check(glancing.kickX>0 && run.laneSpeed<0 && speed===74 && run.twist,'normal force');
-            const frontal=contact(0,5.25,44,0);
-            check(speed<65 && frontal.v>55 && speed>0,'longitudinal exchange');
-            beginRace(0,true);keys.KeyW=true;
-            step(8.9);
-            check(!run.raid && run.gap>48,'no remote interception');
-            run.gap=16;speed=52;keys.KeyW=false;
-            for(let i=0;i<40 && run.cut?.kind!=='raid';i++)advance(.025);
-            directRace(.04);
-            check(run.cut?.kind==='raid' && racers[3].visible && wakes.visible,'interceptor');
-            useBoost();advance(.05);check(run.raid.retreat && run.boost>0,'nitro escape');
-            approach(-6.3,0,88);advance(.23);directRace(.04);
-            check(!craft.visible && wreckage.visible && parts.length>=8,'body breakup');
-            check(flecks.count>0 && smoke.visible && wetUniforms.blast.value>0,'particles');
-            check(parts.every(p=>p.piece.position.toArray().every(Number.isFinite)),'fragment positions');
-            window.wallet=career.credits;
-            window.snapshot=()=>[run.clock,run.d,run.side,run.up,run.gap,run.locks,speed,run.wrecks,...run.opponents.map(b=>b.d)];
-        }""")
-        page.tap('#skip')
-        page.evaluate("""()=>{
-            const skipped=snapshot();directRace(.04);
-            check(run.phase==='run' && !run.wreck && !wreckage.visible && !wetUniforms.blast.value,'skip');
-            approach(-6.3,0,88);
-            for(let i=0;i<400 && run.wreck;i++)advance(tick);
-            check(run.phase==='run' && snapshot().every((n,i)=>Math.abs(skipped[i]-n)<.00001),'skip parity');
-            check(career.credits===wallet && run.wrecks===1 && !run.clean,'penalty');
-            keys.KeyW=true;step(1.2);
-            check(run.hall===1 && run.phase==='run' && speed>50,'drive after recovery');
-            suspendFlight();
-        }""")
-        page.tap('#stunts')
-        page.evaluate("""()=>{
-            approach(0,0,72);check(!run.cut && run.entered,'cuts disabled');
-            freeFlight();
-            check(!eventScene.visible && !wetUniforms.hallWeight.value && !wetUniforms.blast.value,'cleanup');
-        }""")
-        page.reload(timeout=90000)
-        assert page.evaluate('!stuntCamera')
+        print('Mass in kg, post-contact player and patrol speeds in m/s', results)
         assert not errors, errors[:2]
-        print('OK: 12 passages, impact vectors, live shots, interception, breakup, recovery and preferences')
+        print('OK: visibility, reinforcements, evasion, arrest, cooldown and ram physics')
         browser.close()
 
 

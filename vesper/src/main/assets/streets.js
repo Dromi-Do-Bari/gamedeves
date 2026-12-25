@@ -6,8 +6,7 @@ function nextAngle(){
     streetYaw=streetPitch=0;
 }
 $('street').onclick=()=>{
-    if(!paused || flight)return;
-    if(run){freeFlight();suspendFlight()}
+    if(!paused)return;
     const i=Math.round(pos.x/100),j=Math.round(pos.z/100)-1;
     for(const [dx,dz] of offsets){
         corner=block(i+dx,j+dz);
@@ -17,7 +16,7 @@ $('street').onclick=()=>{
     streetAngle=-1;nextAngle();
     $('menu').hidden=true;
     document.body.classList.add('observing');
-    craft.visible=ring.visible=false;
+    craft.visible=effectsRoot.visible=false;
     prev=performance.now();
 };
 $('angle').onclick=nextAngle;

@@ -1,10 +1,10 @@
 const hud=$('hud'), g=hud.getContext('2d');
 const clamp=(v,l,h)=>Math.max(l,Math.min(h,v));
 const keys={}, pos=new T.Vector3();
-let yaw=0,speed=0,turn=0,count=0,paused=false,cell='',time=0,prev=0;
+let yaw=0,speed=0,turn=0,paused=false,cell='',time=0,prev=0;
 let pitch=-.105,lookId,lookY;
 window.addEventListener('pointerdown',e=>{
-    if(paused || run || e.target.closest('button,#zone'))return;
+    if(paused || e.target.closest('button,#zone'))return;
     lookId=e.pointerId;lookY=e.clientY;
 });
 window.addEventListener('pointermove',e=>{
@@ -14,58 +14,35 @@ window.addEventListener('pointermove',e=>{
     }
 });
 window.addEventListener('pointerup',e=>{if(lookId===e.pointerId)lookId=null});
-let reverseDelay=0;
-let lastHud=-1,width,height,stickId,goal=new T.Vector3(), message=0;
+let reverseDelay=0,lookBack=false,lastHud=-1,width,height,stickId;
+const career={credits:0,motor:0,brakes:0,vertical:0,body:1,escapes:0,longest:0,slides:0,bestSlide:0};
 function reset(){
-    pos.set(0,83,0);goal.set(0,83,-290);
-    pitch=-.105;yaw=speed=count=0;cell='';
+    pos.set(0,83,0);
+    pitch=-.105;yaw=0;cell='';
     stopMotion();lastPose.copy(pos);lastYaw=yaw;
 }
 reset();
 try{
     const data=JSON.parse(localStorage.vesper2 || localStorage.vesper1);
-    if(data){seed=data.seed;pos.fromArray(data.pos);goal.fromArray(data.goal);yaw=data.yaw;count=data.count;for(const k of Object.keys(career))if(data.career?.[k]!=null)career[k]=data.career[k];}
+    if(data){
+        seed=data.seed;pos.fromArray(data.pos);yaw=data.yaw;
+        for(const k of Object.keys(career))if(Number.isFinite(data.career?.[k]))career[k]=data.career[k];
+        if(!bodies[career.body])career.body=1;
+    }
 }catch(e){}
-// Older saves can start inside a new canopy or ventilation deck.
-if(pos.y<21 && !safe(pos.x,pos.y,pos.z))pos.y=21;
-// The sprint temporarily borrows the camera. Never overwrite the free-flight save.
-let flight=null,elapsed=0,running=false,best=0;
-const course=[[0,83,-290],[300,110,-300],[300,60,-600],[0,90,-600],[0,130,-1000]];
-function toggleRace(){
-    clearPatrol();
-    if(run)freeFlight();
-    if(flight){
-        pos.copy(flight.pos);goal.copy(flight.goal);
-        ({count,yaw,pitch}=flight);
-        flight=null;cell='';stopMotion();
-    }else{
-        save();
-        flight={pos:pos.clone(),goal:goal.clone(),yaw,pitch,count};
-        reset();elapsed=0;running=false;
-        try{best=Number(localStorage['sprint5:'+seed])||0}catch(e){best=0}
-    }
-    message=0;lastHud=-1;followSnap=true;release();$('resume').click();
-}
-$('race').onclick=toggleRace;
-function finish(){
-    const record=!best || elapsed<best;
-    if(record){
-        best=elapsed;
-        try{localStorage['sprint5:'+seed]=best}catch(e){}
-    }
-    const result=(record?'Новый рекорд':'Финиш')+' · '+elapsed.toFixed(2)+' с   /   Лучшее '+best.toFixed(2)+' с';
-    toggleRace();suspendFlight();
-    $('status').textContent=result;
-    $('resume').textContent='Свободный полёт';
-}
+if(!safe(pos.x,pos.y,pos.z))reset();
+// Keep the old save's inactive fields intact for installs upgraded from 0.10.
 function save(){
-    if(flight)return;
-    const h=run?run.home:{pos,goal,yaw,count};
-    try{localStorage.vesper2=JSON.stringify({seed,pos:h.pos.toArray(),goal:h.goal.toArray(),yaw:h.yaw,count:h.count,career});}catch(e){}
+    try{
+        const data=JSON.parse(localStorage.vesper2||'{}');
+        data.seed=seed;data.pos=pos.toArray();data.yaw=yaw;
+        data.career={...data.career,...career};
+        localStorage.vesper2=JSON.stringify(data);
+    }catch(e){}
 }
 function release(){
-    center();lookBack=false;lookId=null;reverseDelay=0;pedals.clear();
-    for(const id of ['gas','brake'])$(id).classList.remove('held');
+    cancelSlide();center();lookBack=false;lookId=null;reverseDelay=0;pedals.clear();
+    for(const id of ['gas','brake','drift'])$(id).classList.remove('held');
     for(const k in keys)keys[k]=false;
 }
 window.suspendFlight=()=>{
@@ -76,13 +53,8 @@ window.suspendFlight=()=>{
     $('terminal').hidden=true;
     $('menu').hidden=false;
     $('notice').hidden=true;
-    $('street').hidden=!!flight;
-    $('desk').hidden=!!flight;
-    $('again').hidden=$('free').hidden=!run;
-    $('race').textContent=flight?'Выйти из спринта':'Спринт';
-    $('resume').textContent='Продолжить';
-    $('next').hidden=!!flight || !!run;
-    $('status').textContent=run?run.track.name+'  /  '+career.credits+' кр.':'Код города '+seed+'   /   Колец пройдено '+count;
+    $('next').disabled=!!cityPatrol.target;
+    $('status').textContent='Город '+seed+'   /   '+career.credits+' кр.   /   Отрывов '+career.escapes+'   /   Рекорд заноса '+career.bestSlide+' м';
     muteDrive();
 };
 $('pause').onclick=suspendFlight;
@@ -97,40 +69,30 @@ function resumeFlight(){
 }
 $('resume').onclick=resumeFlight;
 $('next').onclick=()=>{
-    if(!confirm('Сгенерировать другой город? Маршрут сбросится. Кредиты и улучшения останутся.'))return;
+    if(cityPatrol.target || !confirm('Создать другой город? Позиция сбросится. Кредиты и улучшения останутся.'))return;
     clearPatrol();seed=Math.floor(Math.random()*999999);reset();followSnap=true;save();$('resume').click();
 };
 window.onblur=release;
 // Android Back exits only when a second press is made on the pause menu.
 window.vesperBack=()=>{
-    if(!paused && run?.cut)stopCut(run);
-    else if(!terminal.hidden)closeTerminal();
-    else if(observing)resumeFlight();
+    if(!terminal.hidden || observing)resumeFlight();
     else if(paused)return false;
-    else if(cinemaActive())skipScene();
     else suspendFlight();
     return true;
 };
 document.addEventListener('visibilitychange',()=>{if(document.hidden)suspendFlight()});
 window.onkeydown=e=>{
     if(e.code==='Escape' && !e.repeat){
-        if(!paused && run?.cut){stopCut(run);return}
-        if(!paused && cinemaActive()){skipScene();return}
-        if(!terminal.hidden)closeTerminal();
-        else paused?resumeFlight():suspendFlight();
+        if(!window.vesperBack())resumeFlight();
         return;
     }
-    if(!paused && cinemaActive() && ['Enter','Space'].includes(e.code)){
-        e.preventDefault();if(!e.repeat)skipScene();return;
-    }
-    if(e.code==='KeyJ' && !e.repeat && !flight){terminal.hidden?openTerminal():closeTerminal();return}
-    if(paused && !observing)return;
-    if(e.code==='KeyC' && !e.repeat)observing?nextAngle():setView(!chase);
-    if(paused || cinemaActive() || run?.phase==='result')return;
+    if(e.code==='KeyJ' && !e.repeat && !observing){terminal.hidden?openTerminal():resumeFlight();return}
+    if(e.code==='KeyC' && !e.repeat && (!paused || observing))observing?nextAngle():setView(!chase);
+    if(paused)return;
+    if(e.code==='Space')e.preventDefault();
+    if(['KeyW','KeyS','Space'].includes(e.code))$('hint').hidden=true;
     keys[e.code]=true;
-    if(e.code==='Space' && !e.repeat){e.preventDefault();useBoost()}
-    if(e.code==='KeyB' && !flight)lookBack=true;
-    if(e.code==='KeyF' && !e.repeat)changeRoute();
+    if(e.code==='KeyB')lookBack=true;
 };
 window.onkeyup=e=>{keys[e.code]=false;if(e.code==='KeyB')lookBack=false};
 const zone=$('zone'),wheel=$('wheel');
@@ -148,7 +110,7 @@ function drag(e){
 }
 zone.onpointermove=drag;
 zone.onpointerdown=e=>{
-    if(paused || cinemaActive() || run?.phase==="result" || stickId!=null)return;
+    if(paused || stickId!=null)return;
     stickId=e.pointerId;
     zone.setPointerCapture(stickId);
     originX=e.clientX;originY=e.clientY;
@@ -162,22 +124,40 @@ function center(){
     turn=lift=0;stickId=null;wheel.hidden=true;
 }
 zone.onlostpointercapture=e=>{if(e.pointerId===stickId)center()};
+// The right thumb can slide from throttle to drift and back without
+// releasing capture. Independent pointers still work for separate pedals.
 const pedals=new Map();
-for(const id of ['gas','brake']){
-    const button=$(id);
-    button.onpointerdown=e=>{
-        if(paused || cinemaActive() || run?.phase==="result" || pedals.has(id))return;
-        pedals.set(id,e.pointerId);
-        button.setPointerCapture(e.pointerId);
-        button.classList.add('held');
-    };
-    button.onlostpointercapture=e=>{
-        if(pedals.get(id)!==e.pointerId)return;
-        pedals.delete(id);button.classList.remove('held');
-        if(id==='brake')reverseDelay=0;
-    };
+function pedalFor(id){
+    for(const [name,pointer] of pedals)if(id===pointer)return name;
 }
-function level(key){return flight?0:career[key]}
+function releasePedal(id){
+    const name=pedalFor(id);
+    if(!name)return;
+    pedals.delete(name);$(name).classList.remove('held');
+    if(name==='brake')reverseDelay=0;
+}
+function pressPedal(name,id){
+    pedals.set(name,id);$(name).classList.add('held');
+}
+for(const name of ['gas','brake','drift']){
+    const button=$(name);
+    button.onpointerdown=e=>{
+        if(paused || pedals.has(name))return;
+        $('hint').hidden=true;
+        pressPedal(name,e.pointerId);
+        button.setPointerCapture(e.pointerId);
+    };
+    button.onpointermove=e=>{
+        const current=pedalFor(e.pointerId);
+        if(!current || current==='brake' || paused)return;
+        const next=current==='gas'?'drift':'gas';
+        const r=$(next).getBoundingClientRect();
+        if(e.clientX<r.left || e.clientX>r.right || e.clientY<r.top || e.clientY>r.bottom || pedals.has(next))return;
+        releasePedal(e.pointerId);pressPedal(next,e.pointerId);
+    };
+    button.onpointercancel=e=>{if(pedalFor(e.pointerId)==='drift')cancelSlide()};
+    button.onlostpointercapture=e=>releasePedal(e.pointerId);
+}
 function resize(){
     width=innerWidth;height=innerHeight;
     hud.width=width;hud.height=height;
@@ -185,8 +165,6 @@ function resize(){
     camera.aspect=width/height;camera.updateProjectionMatrix();
 }
 window.onresize=resize;
-const ring=new T.Mesh(new T.TorusGeometry(13,.65,6,48),new T.MeshBasicMaterial({color:0xffe477}));
-scene.add(ring);
 // Additive light halos on rooftop beacons.
 const glowCanvas=document.createElement('canvas');
 glowCanvas.width=glowCanvas.height=64;
@@ -207,30 +185,19 @@ function updateDistrict(){
     const cx=Math.floor(pos.x/100),cz=Math.floor(pos.z/100);
     if(cell!==cx+','+cz){
         cell=cx+','+cz;generate(cx,cz);updateLights();
-        if(!run)$('district').textContent=names[region(cx,cz)].toUpperCase();
+        $('district').textContent=names[region(cx,cz)].toUpperCase();
         save();
     }
 }
 function move(dt){
-    if(run)pilotRace(dt);
-    else{pilot(dt);if(!flight && dt)cityWatch(dt)}
-    updateDistrict();
-    if(!run && goal.distanceTo(pos)<13){
-        count++;message=time+1.6;
-        if(flight){
-            if(count===course.length){finish();return}
-            goal.fromArray(course[count]);
-        }else{
-            const a=Math.round(yaw/(Math.PI/2))+Math.floor(hash(count,87)*3)-1;
-            goal.set(Math.round(pos.x/100)*100+Math.round(Math.sin(a*Math.PI/2))*400,
-                35+Math.floor(hash(count,42)*115),
-                Math.round(pos.z/100)*100-Math.round(Math.cos(a*Math.PI/2))*400);
-            save();
-        }
+    if(dt){
+        pilot(dt);
+        cityWatch(dt);
+        recordTrails(dt);
     }
-
+    updateDistrict();
 }
-const hudDelta=new T.Vector3(),hudMark=new T.Vector3();
+const hudDelta=new T.Vector3();
 function display(){
     const w=width,h=height;
     g.clearRect(0,0,w,h);
@@ -238,20 +205,7 @@ function display(){
     shade.addColorStop(0,'#03071ad9');shade.addColorStop(.24,'#05071a00');
     shade.addColorStop(.68,'#03071a00');shade.addColorStop(1,'#03071ade');
     g.fillStyle=shade;g.fillRect(0,0,w,h);
-    if(run){displayRace(w,h);return}
-    const delta=hudDelta.copy(goal).sub(pos),bearing=Math.atan2(delta.x,-delta.z)-yaw;
-    const dir=Math.atan2(Math.sin(bearing),Math.cos(bearing));
-    const distance=Math.round(delta.length());
-    const mark=hudMark.copy(goal).project(camera);
-    let x=clamp((mark.x+1)*w/2,36,w-36),y=clamp((1-mark.y)*h/2,85,h*.69);
-    if(Math.abs(dir)>Math.PI/2){x=dir>0?w-36:36;y=h*.5}
-    g.fillStyle='#ffea86';g.textAlign='center';g.font='bold 14px monospace';
-    g.shadowColor='#080a23';g.shadowBlur=5;
-    g.fillStyle='#070927bf';g.fillRect(x-35,y-24,70,21);
-    g.fillStyle='#ffe582';
-    g.fillText((x<=36?'◀ ':x>=w-36?'▶ ':'◇ ')+distance+'м',x,y-8);
-    if(message>time)g.fillText('МАРШРУТ  +1',w/2,h*.33);
-    g.shadowBlur=0;
+    g.textAlign='center';g.font='bold 14px monospace';
     // Heading-up radar of the surrounding city blocks.
     const r=Math.min(46,h*.105);
     g.save();g.translate(w-r-22,h*.22+r*.6);
@@ -266,13 +220,9 @@ function display(){
         }
     }
     g.restore();
-    g.fillStyle='#ffdd66';g.beginPath();g.arc(Math.sin(dir)*Math.min(r-5,Math.hypot(delta.x,delta.z)*r/245),-Math.cos(dir)*Math.min(r-5,Math.hypot(delta.x,delta.z)*r/245),3,0,7);g.fill();
     g.fillStyle='white';g.fillText('▲',0,5);g.restore();
     cityRadar(w,h,w-r-22,h*.22+r*.6,r);
-    if(time-lastHud<.1)return;lastHud=time;
-    $('route').textContent=(flight?count+'/5   '+(running?elapsed.toFixed(1)+' с':'СТАРТ'):'◈ '+count)+'   /   ЦЕЛЬ '+Math.round(goal.y)+' м';
-    const readout='<small>ВЫСОТА '+Math.round(pos.y)+' М</small>'+(speed<-.1?'R  ':'')+Math.round(Math.hypot(speed,motion.lateral)*3.6)+' км/ч';
-    if($('info').innerHTML!==readout)$('info').innerHTML=readout;
+    cockpit(w,h);
 }
 function frame(ms){
     const delta=prev?Math.max(0,(ms-prev)/1000):tick;
@@ -282,13 +232,7 @@ function frame(ms){
     }else if(!paused){
         advance(delta);
         if(!paused){
-            ring.visible=!run;
-            if(run)directRace(delta);
-            else{
-                followCamera(delta);showPatrol();
-                ring.position.copy(goal);ring.lookAt(camera.position);
-                $('dispatch').hidden=!!flight;
-            }
+            followCamera(delta);showPatrol();drawEffects();
             if(time>=noticeUntil)$('notice').hidden=true;
             mixDrive();
             vehicles();
@@ -300,7 +244,7 @@ function frame(ms){
 }
 window.addEventListener('DOMContentLoaded',()=>{
     lastPose.copy(pos);lastYaw=yaw;
-    beginRace();
+    fitBody();
     move(0);
     forecast(0,true);
     resize();

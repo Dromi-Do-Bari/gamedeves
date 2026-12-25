@@ -7,13 +7,13 @@ const drops=new Float32Array(5300*4);
 for(let i=0;i<drops.length;i++)drops[i]=Math.random();
 rainGeo.setAttribute('drop',new T.InstancedBufferAttribute(drops,4));
 const rain=new T.Mesh(rainGeo,new T.ShaderMaterial({
-    uniforms:{...climate,roof:{value:new T.Vector3(0,-9999,0)},along:{value:new T.Vector3()},clock:wetUniforms.clock,motionBlur:{value:new T.Vector3()},
+    uniforms:{...climate,clock:wetUniforms.clock,motionBlur:{value:new T.Vector3()},
         pixel:{value:new T.Vector2()}},
     transparent:true,depthWrite:false,side:T.DoubleSide,forceSinglePass:true,
     blending:T.AdditiveBlending,
     vertexShader:`
     uniform float clock,storm,rainfall,daylight;
-    uniform vec3 motionBlur,solar,roof,along;
+    uniform vec3 motionBlur,solar;
     uniform vec2 pixel;
     attribute vec4 drop;
     varying float alpha;
@@ -34,10 +34,6 @@ const rain=new T.Mesh(rainGeo,new T.ShaderMaterial({
         uv0=position.xy;
         float brightness=pow(max(0.,dot(normalize(offset),solar)),12.)*daylight*(1.-storm);
         alpha=(1.-smoothstep(.15,.5,dist/box))*smoothstep(.8,2.,dist)*(.16+.48*rainfall)*(.65+.35*drop.w);
-        vec3 local=cameraPosition+offset-roof;
-        float depth=abs(dot(local,along));
-        float across=abs(dot(local.xz,vec2(-along.z,along.x)));
-        if(abs(local.y)<10. && depth<30. && across<8.)alpha=0.;
         color0=mix(vec3(.33,.51,.73),vec3(1.,.61,.3),brightness);
     }`,
     fragmentShader:`

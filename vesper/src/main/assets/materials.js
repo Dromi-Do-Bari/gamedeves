@@ -10,8 +10,7 @@ function makeNoise(){
     return map;
 }
 const wetUniforms={...surfaceUniforms,
-    carOrigin:{value:new T.Vector3(0,-9999,0)},impactOrigin:{value:new T.Vector3()},blast:{value:0},
-    hallMirror:{value:false},hallNormal:{value:new T.Vector3(0,1,0)},hallWeight:{value:0},hallTint:{value:new T.Color()},hallAxis:{value:new T.Vector3()},hallCenter:{value:new T.Vector3()},
+    impactOrigin:{value:new T.Vector3()},blast:{value:0},
     clock:{value:0},grit:{value:makeNoise()},
     mirror:{value:null},mirrorLevel:{value:.5},mirrorVP:{value:new T.Matrix4()},inMirror:{value:false},reflecting:{value:false}
 };
