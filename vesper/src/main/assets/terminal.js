@@ -42,7 +42,8 @@ function showGarage(){
 function showTracks(){
     for(const t of courses){
         const id=seed+'-'+t.index,medal=career.medals[id];
-        action('<em>'+raceTime(career.bests[id])+'</em><small>0'+(t.index+1)+'　'+t.difficulty+
+        const open=career.bests[id+'-open'];
+        action('<em>'+raceTime(career.bests[id])+(open?'<small>Город '+raceTime(open)+'</small>':'')+'</em><small>0'+(t.index+1)+'　'+t.difficulty+
             (medal?'　/　'+medal+' место':'')+'</small><strong>'+t.name+'</strong>',preview===t.index?'short':'',()=>{
                 preview=t.index;drawTerminal();
             });
@@ -124,7 +125,7 @@ $('forward').onclick=()=>beginRace((career.selected+1)%courses.length);
 $('choose').onclick=()=>openTerminal(true);
 function showResult(){
     const r=run;
-    $('flag').textContent=r.track.name.toUpperCase()+'     /     '+Math.round(r.finalD)+' М';
+    $('flag').textContent=r.track.name.toUpperCase()+(r.shortcut?'   /   СВОЙ ПУТЬ':'')+'     /     '+Math.round(r.finalD)+' М';
     $('outcome').textContent=r.caught?'Патруль настиг тебя':placeNames[r.place-1];
     $('split').textContent=r.caught?'Уходи от захвата на нитро.':raceTime(r.clock)+'   ·   '+(r.record?'Личный рекорд':'Лучшее  '+raceTime(r.best));
     $('prize').textContent='+'+r.paid+' кр.    /    Баланс  '+career.credits+' кр.'+
@@ -145,7 +146,7 @@ function displayRace(w,h){
         return;
     }
     if(r.phase==='result')return;
-    const pct=clamp(r.d/r.track.length,0,1);
+    const pct=clamp(routeProgress(r),0,1);
     g.save();
     g.fillStyle='#061522bd';g.fillRect(0,0,w,4);g.fillStyle='#69ffe7';g.fillRect(0,0,w*pct,4);
     g.textAlign='center';g.shadowBlur=6;g.shadowColor='#000';
@@ -176,7 +177,8 @@ function displayRace(w,h){
         }
         let cue='';
         const entry=r.track.halls[r.hall];
-        if(entry && entry.front-r.d<155 && !r.entered){
+        if(r.open){if(!lookBack && r.clock>.6)showDestination(r,w,h)}
+        else if(entry && entry.front-r.d<155 && !r.entered){
             const danger=Math.abs(r.side)>clearSide || Math.abs(r.up)>clearUp;
             cue=(danger?'К ЦЕНТРУ!':'ПРОЛЁТ')+'   '+Math.ceil(entry.front-r.d)+' М';
             if(danger)g.shadowColor='#ff341b';
@@ -185,6 +187,7 @@ function displayRace(w,h){
         else if(dist<145 && dist>0)cue=(c.sign>0?'ВПРАВО  →':'←  ВЛЕВО')+'   '+Math.ceil(dist)+' М';
         else if(!r.cut && gate && gate.hazard && gate.d-r.d<155)cue='ЗАСЛОН   ↑   '+Math.ceil(gate.d-r.d)+' М';
         else if(r.draft)cue='В ПОТОКЕ   +12% / С';
+        if(r.open && !lookBack && r.alert>0)cue='ПАТРУЛЬ НА ХВОСТЕ';
         if(cue){
             g.textAlign='center';g.font='800 '+clamp(h*.034,11,19)+'px system-ui';
             g.fillStyle='#ffe793';g.fillText(cue,w/2,h*.261);
@@ -195,7 +198,8 @@ function displayRace(w,h){
     if(time-lastHud<.055)return;
     lastHud=time;
     $('route').innerHTML='<small>'+r.place+' / 4　·　'+Math.round(pct*100)+'%</small>'+(r.clock?raceTime(r.clock):'0:00.00');
-    $('info').innerHTML='<small>'+Math.ceil((1-pct)*r.track.length)+' М ДО ФИНИША</small><strong>'+Math.round(speed*3.6)+'</strong> км/ч';
+    const detail=r.open?'ВЫСОТА '+Math.round(pos.y)+' М':Math.ceil((1-pct)*r.track.length)+' М ДО ФИНИША';
+    $('info').innerHTML='<small>'+detail+'</small><strong>'+Math.round(speed*3.6)+'</strong> км/ч';
     $('charge').textContent=Math.floor(r.charge)+'%';
     $('nitro').style.setProperty('--charge',r.charge+'%');
     $('nitro').classList.toggle('empty',r.charge<40);

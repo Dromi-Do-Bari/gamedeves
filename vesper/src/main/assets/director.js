@@ -102,7 +102,9 @@ function drawCourse(r){
         }
     }
     for(const d of [0,t.length]){
-        if(d<r.d-70 || d>r.d+360)continue;
+        if(r.open && d===t.length){
+            if(pos.distanceToSquared(t.end)>550*550)continue;
+        }else if(d<r.d-70 || d>r.d+360)continue;
         anchor(d,0,0);
         for(const s of [-1,1]){
             line(10*s,0,.61,17,1.35,steel);
@@ -119,6 +121,7 @@ function drawCourse(r){
 }
 const framing=new T.Vector3();
 function directRace(dt){
+    if(run.open){directOpenRoute(run,dt);return}
     const r=run,t=r.track,u=r.shot;
     // Render between simulation steps, including through the 90° turns.
     const lag=r.phase==='run'?tick-clamp(remainder,0,tick):0;
@@ -142,6 +145,10 @@ function directRace(dt){
         const at=bot?bot.d+bot.v*(r.wreck?u*.248:-lag):d-gap-(i===4&&!closing?5:0);
         car.visible=bot?Math.abs(at-d)<275:intro||r.active;
         if(!car.visible)continue;
+        if(!bot && r.shortcut && r.trailAge<r.gap+9 && r.phase==='run'){
+            followTrail(r,car,r.gap+(i-3)*6,i===3?-3:3);
+            continue;
+        }
         const within=t.halls.some(h=>Math.abs(h.d-at)<35);
         const side=bot?bot.side:clamp(a,-2.85,2.85)+(i===3?-1:1)*(closing?4.05:4.7);
         const up=bot?bot.up:closing?h+.28:h+1.24+Math.sin(time+i)*.3;
@@ -150,13 +157,7 @@ function directRace(dt){
         const bank=c?-c.sign*.35*clamp(1-Math.abs(at-c.d)/40,0,1):0;
         car.rotation.set(p.slope,-p.heading+(bot?.kickX||0)*.021,bank-(bot?.vx||0)*.02,'YXZ');
     }
-    const pulse=.5+.5*Math.sin(time*16);
-    flashes[0].color.setRGB(.2+1.9*pulse,.006,.02);
-    flashes[1].color.setRGB(.008,.04+.16*(1-pulse),2.1-1.9*pulse);
-    surfaceUniforms.sirenPos.value.copy(racers[3].position).y+=1.2;
-    if(racers[3].visible)surfaceUniforms.sirenTint.value.set(pulse,.08,1-pulse);
-    else surfaceUniforms.sirenTint.value.setScalar(0);
-
+    patrolLight(racers[3]);
     let lens=60;
     function shot(offset,x,y,focus,ax,ay,fov,roll=0){
         t.sample(d+offset,x,y,camera.position);

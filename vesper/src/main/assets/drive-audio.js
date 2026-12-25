@@ -47,7 +47,7 @@ function mixDrive(){
     mix(motor,.043+.041*motion.thrust,44+v*1.14);
     mix(whine,.008+.00019*v,115+v*3.86+motion.thrust*44);
     mix(wind,v*.0014,320+v*15);
-    const danger=run?.active?1-run.gap/114:run?.phase==='intro' && run.shot>3.64 && run.shot<5.12?.7:0;
+    const danger=!run && cityPatrol.target?clamp(1-cityPatrol.target.at.distanceTo(pos)/165,0,1):run?.active?clamp(1-run.gap/114,0,1):run?.phase==='intro' && run.shot>3.64 && run.shot<5.12?.7:0;
     mix(siren,danger*.069,656+Math.sin(time*7.3)*190);
 }
 function raceSound(type){

@@ -35,7 +35,7 @@ function pilot(dt){
     const steer=clamp(turn+(keys.KeyD?1:0)-(keys.KeyA?1:0),-1,1);
     const climb=clamp(lift+(keys.KeyE?1:0)-(keys.KeyQ?1:0),-1,1);
     const oldSpeed=speed;
-    drive(dt);
+    if(!run)drive(dt);
     if(flight && (speed || steer || climb))running=true;
     motion.angular=damp(motion.angular,steer*1.6,14,dt);
     const angle=motion.angular*dt;
@@ -47,15 +47,15 @@ function pilot(dt){
     motion.vertical=damp(motion.vertical,climb*(35+8*level('vertical')),9,dt);
     const y=clamp(pos.y+motion.vertical*dt,9,310);
     let impact=0;
-    if(safe(pos.x,y,pos.z))pos.y=y;
+    if(navigable(pos.x,y,pos.z))pos.y=y;
     else{impact=Math.abs(motion.vertical);motion.vertical=0}
     if(y===9||y===310)motion.vertical=0;
     const s=Math.sin(yaw),c=Math.cos(yaw);
     let vx=s*speed+c*motion.lateral, vz=-c*speed+s*motion.lateral;
     // Resolve each surface normal separately, preserving tangential travel.
-    if(safe(pos.x+vx*dt,pos.y,pos.z))pos.x+=vx*dt;
+    if(navigable(pos.x+vx*dt,pos.y,pos.z))pos.x+=vx*dt;
     else{impact=Math.max(impact,Math.abs(vx));vx*=-.12;vz*=.96}
-    if(safe(pos.x,pos.y,pos.z+vz*dt))pos.z+=vz*dt;
+    if(navigable(pos.x,pos.y,pos.z+vz*dt))pos.z+=vz*dt;
     else{impact=Math.max(impact,Math.abs(vz));vz*=-.12;vx*=.96}
     speed=s*vx-c*vz;
     motion.lateral=c*vx+s*vz;

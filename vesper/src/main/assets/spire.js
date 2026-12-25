@@ -162,13 +162,14 @@ function buildHalls(track){
     track.halls.forEach((h,i)=>{
         if(!concourses[i]){
             const mesh=new T.InstancedMesh(spireParts,spireSurface,384);
-            mesh.frustumCulled=false;mesh.layers.enable(2);eventScene.add(mesh);
+            mesh.layers.enable(2);eventScene.add(mesh);
             concourses.push(mesh);
         }
         const mesh=concourses[i];
         const p=track.sample(h.d,0,0,mesh.position);
         mesh.rotation.set(p.slope,-p.heading,0,'YXZ');
-        makeSpire(mesh,h.theme);mesh.updateMatrixWorld(true);
+        makeSpire(mesh,h.theme);mesh.computeBoundingSphere();mesh.updateMatrixWorld(true);
+        mesh.userData.worldToHall=mesh.matrixWorld.clone().invert();
     });
     shadowDirty=true;
 }
@@ -187,7 +188,11 @@ function lightHalls(r,d){
     cover.roof.value.set(0,-9999,0);
     for(let i=0;i<r.track.halls.length;i++){
         const hall=r.track.halls[i],mesh=concourses[i],delta=d-hall.d;
-        mesh.visible=delta<230 && delta> -575;
+        mesh.visible=r.open?pos.distanceToSquared(mesh.position)<575*575:delta<230 && delta> -575;
+        if(r.open){
+            const p=inHall(mesh,pos.x,pos.y,pos.z);
+            if(Math.abs(p.x)>8 || Math.abs(p.y)>7)continue;
+        }
         if(Math.abs(delta)>65)continue;
         u.hallWeight.value=1-T.MathUtils.smoothstep(Math.abs(delta),26,39);
         u.hallTint.value.setHex(spireColors[hall.theme]);

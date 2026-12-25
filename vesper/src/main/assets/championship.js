@@ -108,17 +108,19 @@ function racePhase(phase){
     $('startTip').hidden=phase!=='ready';
     $('hint').hidden=true;
     $('caption').textContent='';
+    routeLabel();
     if(phase==='result')showResult();
 }
 function beginRace(index=career.selected,fast=false){
+    clearPatrol();
     if(flight)toggleRace();
     leaveObservation();
     const home=run?run.home:{pos:pos.clone(),goal:goal.clone(),yaw,pitch,count};
     const track=courses[index];
     career.selected=index;
     stopMotion();cell='';followSnap=true;release();
-    run={track,home,clock:0,d:0,side:0,up:0,place:4,charge:56,boost:0,
-        next:0,locks:0,gap:33,hit:0,draft:false,bonus:0,clean:true,alert:0,active:false,
+    run={...newRoute(),track,home,clock:0,d:0,side:0,up:0,place:4,charge:56,boost:0,
+        next:0,locks:0,gap:48,hit:0,draft:false,bonus:0,clean:true,alert:0,active:false,
         opponents:[-5.3,1.3,5.5].map((side,i)=>({side,d:[6,14,24][i],v:0,up:0,kickX:0,kickY:0})),
         laneSpeed:0,upSpeed:0,twist:0,contact:0,hall:0,entered:false,cut:null,
         nextRaid:5.25,raid:null,wreck:null,wrecks:0,restart:0};
@@ -131,20 +133,20 @@ function beginRace(index=career.selected,fast=false){
     $('notice').hidden=$('result').hidden=true;
     $('dispatch').textContent='ТРАССЫ';
     $('district').textContent=track.name.toUpperCase();
-    $('guidance').textContent='Цельтесь в центр пролёта. Красные заслоны обходите сверху или сбоку. Бирюзовые ворота заряжают нитро. Ускоряйтесь, чтобы сорвать таран.';
+    $('guidance').textContent='«С трассы» даёт свободный руль. Летите прямо к финишу или нажмите «К трассе» и подлетите к линии. При отрыве захват падает.';
     resumeFlight();
 }
 function freeFlight(){
     if(!run){resumeFlight();return}
     const h=run.home;
     pos.copy(h.pos);goal.copy(h.goal);({yaw,pitch,count}=h);
-    stopCut(run);clearHangar();run=null;release();stopMotion();followSnap=true;cell='';lastHud=-1;
+    stopCut(run);clearHangar();run=null;routeLabel();clearPatrol();release();stopMotion();followSnap=true;cell='';lastHud=-1;
     eventScene.visible=false;surfaceUniforms.sirenTint.value.setScalar(0);
     document.body.classList.remove('racing');delete document.body.dataset.phase;
     for(const id of ['result','skip','backView','nitro','startTip','notice'])$(id).hidden=true;
     $('dispatch').hidden=false;$('dispatch').textContent='ГОНКИ';
     $('hint').hidden=false;
-    $('guidance').textContent='Поворот и высота — слева. Для заднего хода удерживайте тормоз после остановки. Спринт — пять колец на время.';
+    $('guidance').textContent='Слева поворот и высота. Для заднего хода удерживайте тормоз. Рядом с патрулём держите до 150 км/ч. Уходите за здания или отрывайтесь на скорости.';
     $('brakeLabel').textContent='ЗАДНИЙ ХОД';
     updateDistrict();resumeFlight();save();
 }
@@ -173,8 +175,9 @@ function raceResult(caught){
     r.raid=null;
     r.caught=caught;r.finalSpeed=speed;
     if(!caught)r.d=r.track.length;
-    r.finalD=r.d;r.paid=0;r.record=false;
-    const k=seed+'-'+r.track.index;
+    r.finishAt=r.d;
+    r.finalD=r.shortcut?r.runMeters:r.d;r.paid=0;r.record=false;
+    const k=seed+'-'+r.track.index+(r.shortcut?'-open':'');
     if(!caught){
         career.finishes++;
         if(r.place===1)career.wins++;
@@ -188,10 +191,9 @@ function raceResult(caught){
 }
 function nextCorner(track,d){return track.corners.find(c=>c.d>d-22)}
 function cornerLimit(d){return d<38?47:d<85?58:88}
-function impact(r,amount,loss){
+function impact(r,loss){
     if(r.hit>.4)return;
     r.clean=false;r.hit=1;speed*=loss;r.boost=0;
-    if(r.active)r.locks=Math.min(1,r.locks+amount);
     raceSound('hit');
 }
 function pilotRace(dt){
@@ -209,9 +211,14 @@ function pilotRace(dt){
         if(t===1)racePhase('ready');
         updateGrid();return;
     }
+    if(r.phase==='outro' && r.open){
+        speed=0;
+        if(r.shot>4.6)racePhase('result');
+        return;
+    }
     if(r.phase==='outro'){
         const travel=r.caught?Math.min(r.finalSpeed,15):r.finalSpeed;
-        r.d=r.finalD+travel*(1-Math.exp(-r.shot*1.35))/1.35;
+        r.d=r.finishAt+travel*(1-Math.exp(-r.shot*1.35))/1.35;
         speed=travel*Math.exp(-r.shot*1.35);
         r.track.sample(r.d,r.side,r.up,pos);yaw=pos.heading;
         for(const bot of r.opponents)bot.d+=bot.v*dt*.47;
@@ -230,7 +237,7 @@ function pilotRace(dt){
         if(r.shot>=2.1){racePhase('run');raceSound('go')}
         return;
     }
-    const previous={x:r.side,y:r.up,d:r.d};
+    const previous={x:r.side,y:r.up,d:r.d,open:r.open};
     r.twist*=Math.exp(-dt*5.8);
     r.contact=Math.max(0,r.contact-dt);
     r.restart=Math.max(0,r.restart-dt);
@@ -246,28 +253,27 @@ function pilotRace(dt){
     else speed=Math.max(0,speed-dt*(11+.002*speed*speed));
     const corner=nextCorner(r.track,r.d),remaining=corner?corner.d-r.d:Infinity;
     const bend=corner?corner.sign*Math.max(0,1-Math.abs(remaining)/41):0;
-    const slip=Math.max(0,speed-43)*.45;
-    r.laneSpeed=damp(r.laneSpeed,steer*15-bend*slip,8,dt);
-    r.upSpeed=damp(r.upSpeed,climb*(10+2*career.vertical),9,dt);
-    r.side+=dt*r.laneSpeed;r.up+=dt*r.upSpeed;
-    motion.bank=damp(motion.bank,-steer*.36-bend*.52,8,dt);
-    motion.nose=damp(motion.nose,r.upSpeed*.011-clamp((speed-before)/dt*.0014,-.115,.115),8,dt);
     motion.thrust=damp(motion.thrust,r.boost>0?1.55:gas?.88:.04,12,dt);
-    motion.hit=r.hit;
-    r.d+=speed*dt;
-    crossHall(r,previous);
-    if(r.wreck)return;
-    const gate=r.track.gates[r.next];
-    if(gate && r.d>=gate.d){
-        r.next++;
-        if(gate.hazard){
-            if(Math.abs(r.side-gate.side)<3.35 && r.up<2.8){
-                impact(r,.16,.51);notify('Удар о заслон');
-            }else{r.bonus+=10;r.charge+=12;notify('Чистый проход  +12%')}
-        }else if(Math.abs(r.side-gate.side)<2.8 && Math.abs(r.up)<3.8){
-            r.charge+=30;r.bonus+=10;notify('Нитро  +30%');raceSound('gate');
-        }
+    let leaving=false;
+    if(r.open){
+        flyRoute(r,dt,previous);
+    }else{
+        const slip=Math.max(0,speed-43)*.45;
+        r.laneSpeed=damp(r.laneSpeed,steer*15-bend*slip,8,dt);
+        r.upSpeed=damp(r.upSpeed,climb*(10+2*career.vertical),9,dt);
+        r.side+=dt*r.laneSpeed;r.up+=dt*r.upSpeed;
+        motion.bank=damp(motion.bank,-steer*.36-bend*.52,8,dt);
+        motion.nose=damp(motion.nose,r.upSpeed*.011-clamp((speed-before)/dt*.0014,-.115,.115),8,dt);
+        motion.hit=r.hit;
+        r.d+=speed*dt;
+        crossHall(r,previous);
+        if(r.wreck)return;
+        const gate=r.track.gates[r.next];
+        if(gate && r.d>=gate.d){r.next++;takeGate(r,gate)}
+        leaving=steerOff(r,steer,climb,dt,bend);
     }
+    const finish=r.open?pos.distanceToSquared(r.track.end)<=finishRadius**2:r.d>=r.track.length;
+    const rankDistance=finish?r.track.length:routeProgress(r)*r.track.length;
     r.place=1;r.draft=false;
     for(let i=0;i<3;i++){
         const bot=r.opponents[i];
@@ -282,21 +288,19 @@ function pilotRace(dt){
         const rise=wall?clamp((92-wall.d+bot.d)/66,0,1):0;
         positionRival(r,bot,side,3.8*rise,dt);
         const lead=bot.d-r.d;
-        if(lead>0)r.place++;
-        if(lead>6 && lead<32 && Math.abs(bot.side-r.side)<2.4 && Math.abs(r.up-bot.up)<2.3)r.draft=true;
+        if(bot.d>rankDistance)r.place++;
+        if(!r.open && lead>6 && lead<32 && Math.abs(bot.side-r.side)<2.4 && Math.abs(r.up-bot.up)<2.3)r.draft=true;
     }
-    if(r.active)patrolRaid(r,dt);
-    confine(r);
-    r.track.sample(r.d,r.side,r.up,pos);yaw=pos.heading;
+    const travel=previous.open?pos.distanceTo(lastPose):Math.max(0,r.d-previous.d);
+    r.runMeters+=travel;
+    updatePursuit(r,dt,r.open?0:bend,travel);
+    if(!r.open){
+        confine(r,leaving);
+        r.track.sample(r.d,r.side,r.up,pos);yaw=pos.heading;
+        r.trailAge+=travel;
+    }
+    rememberPath(r);
     r.charge=clamp(r.charge+dt*((r.draft?12:0)+(speed>34?1.9:0)),0,100);
-    if(r.clock>=5.2){
-        if(!r.active){r.active=true;r.alert=2;raceSound('alert')}
-        const policeSpeed=71+r.track.index*2+Math.min(5,r.clock*.1)-Math.abs(bend)*19;
-        // Patrol closes from the side at first contact, then has to match our pace.
-        const intercept=15*clamp(7.2-r.clock,0,1);
-        r.gap=clamp(r.gap+dt*(speed-policeSpeed-intercept),4,88);
-        r.locks=clamp(r.locks+dt*(r.gap<16?.32:r.gap<34?-.065:-.17),0,1);
-    }
     if(r.locks>=1)raceResult(true);
-    else if(r.d>=r.track.length)raceResult(false);
+    else if(finish)raceResult(false);
 }

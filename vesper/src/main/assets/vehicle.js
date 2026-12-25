@@ -247,7 +247,7 @@ function followCamera(delta){
         let target=10.4+v*.022;
         const p=vehiclePose;
         for(let d=.6;d<=target;d+=.6){
-            if(!safe(p.x+direction.x*d,p.y+direction.y*d,p.z+direction.z*d)){target=d-.55;break}
+            if(!navigable(p.x+direction.x*d,p.y+direction.y*d,p.z+direction.z*d)){target=d-.55;break}
         }
         boom=Math.min(target,damp(boom,target,6,dt));
         camera.position.addScaledVector(direction,boom);

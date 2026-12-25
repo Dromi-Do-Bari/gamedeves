@@ -32,6 +32,7 @@ if(pos.y<21 && !safe(pos.x,pos.y,pos.z))pos.y=21;
 let flight=null,elapsed=0,running=false,best=0;
 const course=[[0,83,-290],[300,110,-300],[300,60,-600],[0,90,-600],[0,130,-1000]];
 function toggleRace(){
+    clearPatrol();
     if(run)freeFlight();
     if(flight){
         pos.copy(flight.pos);goal.copy(flight.goal);
@@ -97,7 +98,7 @@ function resumeFlight(){
 $('resume').onclick=resumeFlight;
 $('next').onclick=()=>{
     if(!confirm('Сгенерировать другой город? Маршрут сбросится. Кредиты и улучшения останутся.'))return;
-    seed=Math.floor(Math.random()*999999);reset();followSnap=true;save();$('resume').click();
+    clearPatrol();seed=Math.floor(Math.random()*999999);reset();followSnap=true;save();$('resume').click();
 };
 window.onblur=release;
 // Android Back exits only when a second press is made on the pause menu.
@@ -128,7 +129,8 @@ window.onkeydown=e=>{
     if(paused || cinemaActive() || run?.phase==='result')return;
     keys[e.code]=true;
     if(e.code==='Space' && !e.repeat){e.preventDefault();useBoost()}
-    if(e.code==='KeyB')lookBack=true;
+    if(e.code==='KeyB' && !flight)lookBack=true;
+    if(e.code==='KeyF' && !e.repeat)changeRoute();
 };
 window.onkeyup=e=>{keys[e.code]=false;if(e.code==='KeyB')lookBack=false};
 const zone=$('zone'),wheel=$('wheel');
@@ -210,7 +212,8 @@ function updateDistrict(){
     }
 }
 function move(dt){
-    if(run)pilotRace(dt);else pilot(dt);
+    if(run)pilotRace(dt);
+    else{pilot(dt);if(!flight && dt)cityWatch(dt)}
     updateDistrict();
     if(!run && goal.distanceTo(pos)<13){
         count++;message=time+1.6;
@@ -265,6 +268,7 @@ function display(){
     g.restore();
     g.fillStyle='#ffdd66';g.beginPath();g.arc(Math.sin(dir)*Math.min(r-5,Math.hypot(delta.x,delta.z)*r/245),-Math.cos(dir)*Math.min(r-5,Math.hypot(delta.x,delta.z)*r/245),3,0,7);g.fill();
     g.fillStyle='white';g.fillText('▲',0,5);g.restore();
+    cityRadar(w,h,w-r-22,h*.22+r*.6,r);
     if(time-lastHud<.1)return;lastHud=time;
     $('route').textContent=(flight?count+'/5   '+(running?elapsed.toFixed(1)+' с':'СТАРТ'):'◈ '+count)+'   /   ЦЕЛЬ '+Math.round(goal.y)+' м';
     const readout='<small>ВЫСОТА '+Math.round(pos.y)+' М</small>'+(speed<-.1?'R  ':'')+Math.round(Math.hypot(speed,motion.lateral)*3.6)+' км/ч';
@@ -281,7 +285,7 @@ function frame(ms){
             ring.visible=!run;
             if(run)directRace(delta);
             else{
-                followCamera(delta);
+                followCamera(delta);showPatrol();
                 ring.position.copy(goal);ring.lookAt(camera.position);
                 $('dispatch').hidden=!!flight;
             }

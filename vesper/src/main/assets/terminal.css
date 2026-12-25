@@ -119,5 +119,14 @@ body.paused:not(.observing) :is(header,footer,#hud,#zone){visibility:hidden}
 .stunt:not(.paused)::after{content:"";position:absolute;inset:0;pointer-events:none;border-block:3.3vh solid #03040a}
 .paused #cutSkip{display:none}
 @media(max-height:350px){#menu{gap:4px}#menu button{padding:7px;font-size:10px}}
-.racing #notice{left:4%;top:33%;transform:none;font-size:.92em;padding:6px 9px}
+.racing #notice{left:4%;top:49%;transform:none;font-size:.92em;padding:6px 9px}
 .stunt #notice{display:none}
+#detour{position:absolute;top:35%;left:4%;padding:8px 11px;background:#061727ee;color:#8effe9;border-color:#65baaf;font-size:.95em;font-weight:800}
+#detour.open{color:#ffdc91;border-color:#ffc962}
+.paused #detour{display:none}
+body:not(.racing) #backView{padding:9px}
+@media(max-width:680px){
+    #actions{gap:4px}
+    body:not(.racing) #backView{padding:7px;font-size:.86em}
+    #detour{padding:6px 9px}
+}

@@ -13,7 +13,7 @@ $('street').onclick=()=>{
         corner=block(i+dx,j+dz);
         if(!corner.water)break;
     }
-    observing=true;
+    observing=true;patrolRoot.visible=false;patrolLight(null);
     streetAngle=-1;nextAngle();
     $('menu').hidden=true;
     document.body.classList.add('observing');

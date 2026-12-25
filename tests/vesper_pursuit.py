@@ -52,8 +52,8 @@ def main():
             approach(0,0,70);
             check(run.cut?.kind==='hall' && run.entered && run.bonus===15,'hall shot');
             keys.KeyD=true;keys.KeyW=true;
-            advance(.2);directRace(.05);
-            check(run.side>0 && run.clock<.1 && speed>70 && wetUniforms.hallWeight.value>0,'live controls');
+            const at=run.clock;advance(.2);directRace(.05);
+            check(run.side>0 && Math.abs(run.clock-at-.2)<1e-6 && speed>70 && wetUniforms.hallWeight.value>0,'live controls');
             const t=run.cut.elapsed;
             suspendFlight();advance(.2);check(t===run.cut.elapsed,'cut pause');
             resumeFlight();
@@ -75,7 +75,10 @@ def main():
             const frontal=contact(0,5.25,44,0);
             check(speed<65 && frontal.v>55 && speed>0,'longitudinal exchange');
             beginRace(0,true);keys.KeyW=true;
-            for(let i=0;i<400 && run.cut?.kind!=='raid';i++)advance(.05);
+            step(8.9);
+            check(!run.raid && run.gap>48,'no remote interception');
+            run.gap=16;speed=52;keys.KeyW=false;
+            for(let i=0;i<40 && run.cut?.kind!=='raid';i++)advance(.025);
             directRace(.04);
             check(run.cut?.kind==='raid' && racers[3].visible && wakes.visible,'interceptor');
             useBoost();advance(.05);check(run.raid.retreat && run.boost>0,'nitro escape');
