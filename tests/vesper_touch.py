@@ -1,10 +1,11 @@
+import os
 from playwright.sync_api import sync_playwright
 with sync_playwright() as p:
  b=p.chromium.launch(executable_path='/usr/bin/chromium',args=['--no-sandbox','--enable-unsafe-swiftshader'])
  t=b.new_page(viewport={'width':800,'height':380},has_touch=True,is_mobile=True)
  errors=[]
  t.on('pageerror',lambda e: errors.append(str(e)))
- t.goto('http://127.0.0.1:8765/')
+ t.goto(os.getenv('VESPER_URL','http://127.0.0.1:8765/'))
  t.wait_for_function('window.suspendFlight && cell!=""',timeout=10000)
  c=t.context.new_cdp_session(t)
  def touch(kind,points):

@@ -4,7 +4,7 @@ const keys={}, pos=camera.position;
 let yaw=0,speed=0,turn=0,count=0,paused=false,cell='',time=0,prev=0;
 let pitch=-.105,lookId,lookY;
 window.addEventListener('pointerdown',e=>{
-    if(paused || e.target.closest('button,#zone'))return;
+    if(paused || docking || e.target.closest('button,#zone'))return;
     lookId=e.pointerId;lookY=e.clientY;
 });
 window.addEventListener('pointermove',e=>{
@@ -22,7 +22,7 @@ function reset(){
 reset();
 try{
     const data=JSON.parse(localStorage.vesper1);
-    if(data){seed=data.seed;pos.fromArray(data.pos);goal.fromArray(data.goal);yaw=data.yaw;count=data.count;}
+    if(data){seed=data.seed;pos.fromArray(data.pos);goal.fromArray(data.goal);yaw=data.yaw;count=data.count;Object.assign(career,data.career);}
 }catch(e){}
 // The sprint temporarily borrows the camera. Never overwrite the free-flight save.
 let flight=null,elapsed=0,running=false,best=0;
@@ -54,28 +54,45 @@ function finish(){
 }
 function save(){
     if(flight)return;
-    try{localStorage.vesper1=JSON.stringify({seed,pos:pos.toArray(),goal:goal.toArray(),yaw,count});}catch(e){}
+    try{localStorage.vesper1=JSON.stringify({seed,pos:pos.toArray(),goal:goal.toArray(),yaw,count,career});}catch(e){}
 }
 function release(){
     center();lookId=null;reverseDelay=0;pedals.clear();
     for(const id of ['gas','brake'])$(id).classList.remove('held');
     for(const k in keys)keys[k]=false;
 }
-window.suspendFlight=()=>{save();release();paused=true;$('menu').hidden=false;
+window.suspendFlight=()=>{
+    save();release();paused=true;
+    document.body.classList.remove('in-panel');
+    $('alert').hidden=true;
+    $('terminal').hidden=true;
+    $('menu').hidden=false;
+    $('land').hidden=$('notice').hidden=true;
+    $('desk').hidden=!!flight || !!docking;
+    $('race').hidden=!!docking;
     $('race').textContent=flight?'Выйти из спринта':'Спринт';
     $('resume').textContent='Продолжить';
-    $('next').hidden=!!flight;
-    $('status').textContent='Код города '+seed+'   /   Колец пройдено '+count;};
+    $('next').hidden=!!flight || !!docking;
+    $('status').textContent='Код города '+seed+'   /   Колец пройдено '+count;
+};
 $('pause').onclick=suspendFlight;
-$('resume').onclick=()=>{paused=false;prev=performance.now();$('menu').hidden=true};
+function resumeFlight(){
+    document.body.classList.remove('in-panel');
+    paused=false;prev=performance.now();
+    $('menu').hidden=$('terminal').hidden=true;
+    lastHud=-1;
+}
+$('resume').onclick=resumeFlight;
 $('next').onclick=()=>{
-    if(!confirm('Сгенерировать другой город? Текущий маршрут и счёт сбросятся.'))return;
-    seed=Math.floor(Math.random()*999999);reset();save();$('resume').click();
+    if(!confirm('Сгенерировать другой город? Маршрут и текущий заказ сбросятся. Кредиты и улучшения останутся.'))return;
+    career.job=null;seed=Math.floor(Math.random()*999999);reset();save();$('resume').click();
 };
 window.onblur=release;
 document.addEventListener('visibilitychange',()=>{if(document.hidden)suspendFlight()});
 window.onkeydown=e=>{
-    keys[e.code]=true;
+    if(!paused && !docking)keys[e.code]=true;
+    if(e.code==='Space' && !e.repeat){e.preventDefault();beginLanding()}
+    if(e.code==='KeyJ' && !e.repeat && !flight && !docking)paused?resumeFlight():openTerminal();
     if(e.code==='Escape'&&!e.repeat)paused?$('resume').click():suspendFlight();
 };
 window.onkeyup=e=>keys[e.code]=false;
@@ -94,7 +111,7 @@ function drag(e){
 }
 zone.onpointermove=drag;
 zone.onpointerdown=e=>{
-    if(paused || stickId!=null)return;
+    if(paused || docking || stickId!=null)return;
     stickId=e.pointerId;
     zone.setPointerCapture(stickId);
     originX=e.clientX;originY=e.clientY;
@@ -112,7 +129,7 @@ const pedals=new Map();
 for(const id of ['gas','brake']){
     const button=$(id);
     button.onpointerdown=e=>{
-        if(paused || pedals.has(id))return;
+        if(paused || docking || pedals.has(id))return;
         pedals.set(id,e.pointerId);
         button.setPointerCapture(e.pointerId);
         button.classList.add('held');
@@ -123,13 +140,14 @@ for(const id of ['gas','brake']){
         if(id==='brake')reverseDelay=0;
     };
 }
+function level(key){return flight?0:career[key]}
 function drive(dt){
     if(pedals.has('brake') || keys.KeyS){
-        if(speed>0)speed=Math.max(0,speed-90*dt);
+        if(speed>0)speed=Math.max(0,speed-(90+30*level('brakes'))*dt);
         else if((reverseDelay+=dt)>.32)speed=Math.max(-20,speed-28*dt);
     }else{
         reverseDelay=0;
-        if(pedals.has('gas') || keys.KeyW)speed=Math.min(58,speed+dt*(speed<0?85:35));
+        if(pedals.has('gas') || keys.KeyW)speed=Math.min(58+7*level('motor'),speed+dt*(speed<0?85:35+5*level('motor')));
         else speed=Math.sign(speed)*Math.max(0,Math.abs(speed)-dt*19);
     }
 }
@@ -186,16 +204,33 @@ function vehicles(){
     }
     cars.instanceMatrix.needsUpdate=cars.instanceColor.needsUpdate=true;
 }
-function move(dt){
+function pilot(dt){
     const steer=clamp(turn+(keys.KeyD?1:0)-(keys.KeyA?1:0),-1,1);
     yaw+=steer*dt*1.6;
     drive(dt);
     if(flight && (speed || steer || lift || keys.KeyE || keys.KeyQ))running=true;
     const dx=Math.sin(yaw)*speed*dt,dz=-Math.cos(yaw)*speed*dt;
-    const y=clamp(pos.y+clamp(lift+(keys.KeyE?1:0)-(keys.KeyQ?1:0),-1,1)*dt*35,9,310);
+    const climb=clamp(lift+(keys.KeyE?1:0)-(keys.KeyQ?1:0),-1,1);
+    const y=clamp(pos.y+climb*dt*(35+8*level('vertical')),9,310);
     if(safe(pos.x,y,pos.z))pos.y=y;
+    let impact=0;
     if(safe(pos.x+dx,pos.y,pos.z))pos.x+=dx;
+    else impact=Math.abs(dx);
     if(safe(pos.x,pos.y,pos.z+dz))pos.z+=dz;
+    else impact=Math.max(impact,Math.abs(dz));
+    const job=career.job;
+    if(impact>dt*12 && deliveryActive() && job.loaded && job.bonus && !job.damaged){
+        job.damaged=true;
+        notify('Сильный удар · премия потеряна');
+        save();
+    }
+    if(impact>dt*12 && !flight)speed*=.32;
+    return steer;
+}
+function move(dt){
+    let steer=0;
+    if(docking)approach(dt);
+    else steer=pilot(dt);
     camera.rotation.set(pitch+Math.sin(time)*.003,-yaw,-steer*.075,'YXZ');
     sky.position.copy(pos);
     const cx=Math.floor(pos.x/100),cz=Math.floor(pos.z/100);
@@ -204,20 +239,21 @@ function move(dt){
         $('district').textContent=names[region(cx,cz)].toUpperCase();
         save();
     }
-    if(goal.distanceTo(pos)<13){
+    if(!deliveryActive() && goal.distanceTo(pos)<13){
         count++;message=time+1.6;
         if(flight){
             if(count===course.length){finish();return}
             goal.fromArray(course[count]);
         }else{
-        const a=Math.round(yaw/(Math.PI/2))+Math.floor(hash(count,87)*3)-1;
-        goal.set(Math.round(pos.x/100)*100+Math.round(Math.sin(a*Math.PI/2))*400,
-            35+Math.floor(hash(count,42)*115),
-            Math.round(pos.z/100)*100-Math.round(Math.cos(a*Math.PI/2))*400);
-        save();
+            const a=Math.round(yaw/(Math.PI/2))+Math.floor(hash(count,87)*3)-1;
+            goal.set(Math.round(pos.x/100)*100+Math.round(Math.sin(a*Math.PI/2))*400,
+                35+Math.floor(hash(count,42)*115),
+                Math.round(pos.z/100)*100-Math.round(Math.cos(a*Math.PI/2))*400);
+            save();
         }
     }
     ring.position.copy(goal);ring.lookAt(pos);
+    updateLanding();
 }
 function display(){
     const w=width,h=height;
@@ -232,18 +268,18 @@ function display(){
         g.moveTo(x,y);g.lineTo(x-1,y-7-i%11);
     }
     g.stroke();
-    const delta=goal.clone().sub(pos),bearing=Math.atan2(delta.x,-delta.z)-yaw;
+    const delta=waypoint.clone().sub(pos),bearing=Math.atan2(delta.x,-delta.z)-yaw;
     const dir=Math.atan2(Math.sin(bearing),Math.cos(bearing));
     const distance=Math.round(delta.length());
-    const mark=goal.clone().project(camera);
+    const mark=waypoint.clone().project(camera);
     let x=clamp((mark.x+1)*w/2,36,w-36),y=clamp((1-mark.y)*h/2,85,h*.69);
     if(Math.abs(dir)>Math.PI/2){x=dir>0?w-36:36;y=h*.5}
     g.fillStyle='#ffea86';g.textAlign='center';g.font='bold 14px monospace';
     g.shadowColor='#080a23';g.shadowBlur=5;
     g.fillStyle='#070927bf';g.fillRect(x-35,y-24,70,21);
-    g.fillStyle='#ffe582';
+    g.fillStyle=deliveryActive() && !career.job.loaded?'#75ffe1':'#ffe582';
     g.fillText((x<=36?'◀ ':x>=w-36?'▶ ':'◇ ')+distance+'м',x,y-8);
-    if(message>time)g.fillText('МАРШРУТ  +1',w/2,h*.33);
+    if(!deliveryActive() && message>time)g.fillText('МАРШРУТ  +1',w/2,h*.33);
     g.shadowBlur=0;
     // Heading-up radar of the surrounding city blocks.
     const r=Math.min(46,h*.105);
@@ -259,10 +295,15 @@ function display(){
         }
     }
     g.restore();
-    g.fillStyle='#ffdd66';g.beginPath();g.arc(Math.sin(dir)*Math.min(r-5,distance*r/245),-Math.cos(dir)*Math.min(r-5,distance*r/245),3,0,7);g.fill();
+    g.fillStyle='#ffdd66';g.beginPath();g.arc(Math.sin(dir)*Math.min(r-5,Math.hypot(delta.x,delta.z)*r/245),-Math.cos(dir)*Math.min(r-5,Math.hypot(delta.x,delta.z)*r/245),3,0,7);g.fill();
     g.fillStyle='white';g.fillText('▲',0,5);g.restore();
     if(time-lastHud<.1)return;lastHud=time;
-    $('route').textContent=(flight?count+'/5   '+(running?elapsed.toFixed(1)+' с':'СТАРТ'):'◈ '+count)+'   /   ЦЕЛЬ '+Math.round(goal.y)+' м';
+    obstacleAdvice();
+    if(deliveryActive()){
+        const deltaY=Math.round(waypoint.y-pos.y);
+        const guide=!$('alert').hidden?'Цель '+waypoint.y+' м':deltaY>0?'↑ '+deltaY+' м':deltaY<0?'↓ '+(-deltaY)+' м':'На высоте';
+        $('route').innerHTML='<small>'+(career.job.loaded?'ДОСТАВИТЬ':'ЗАБРАТЬ')+'　'+guide+'</small>'+currentStop().name;
+    }else $('route').textContent=(flight?count+'/5   '+(running?elapsed.toFixed(1)+' с':'СТАРТ'):'◈ '+count)+'   /   ЦЕЛЬ '+Math.round(goal.y)+' м';
     $('info').innerHTML='<small>ВЫСОТА '+Math.round(pos.y)+' М</small>'+(speed<0?'R  ':'')+Math.round(Math.abs(speed)*3.6)+' км/ч';
 }
 function frame(ms){
@@ -271,4 +312,4 @@ function frame(ms){
     if(!paused){time+=dt;move(dt);vehicles();renderer.render(scene,camera);display()}
     requestAnimationFrame(frame);
 }
-requestAnimationFrame(frame);
+window.addEventListener('DOMContentLoaded',()=>requestAnimationFrame(frame));

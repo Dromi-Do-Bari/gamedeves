@@ -1,0 +1,68 @@
+[hidden]{display:none!important}
+#dispatch{display:flex;align-items:center;gap:8px;color:#97ffee;background:#061925ed;font-weight:800;border-color:#509392}
+#dispatch svg{width:18px;height:18px;stroke:currentColor;fill:none;stroke-width:1.6}
+#actions{display:flex;gap:10px}
+#pause{min-width:44px}
+#route.delivery{border-bottom:2px solid #66ffe3;background:#03131ded}
+#route small{margin:0 0 3px;letter-spacing:1px}
+#land,#notice{position:absolute;left:50%;transform:translateX(-50%);white-space:nowrap;z-index:1}
+#land{bottom:23%;background:#76ffe3;color:#061a23;font-weight:900;min-width:138px;box-shadow:0 0 16px #2affdf66}
+#land:disabled{background:#071226ef;color:#ffdc91;pointer-events:none}
+#notice{top:26%;background:#061024eb;padding:9px 16px;color:#fff4b5;border-left:3px solid #ffdb74;pointer-events:none}
+#terminal{position:absolute;inset:0;background:linear-gradient(115deg,#050c1afb,#081728e8 70%,#1a1731ee);display:grid;place-items:center;z-index:3;letter-spacing:0}
+.shell{width:min(92vw,940px);height:min(88vh,520px);display:flex;flex-direction:column;gap:3vh}
+#terminal button{font-weight:750;cursor:pointer}
+#terminal nav{display:flex;align-items:center;gap:2vw;border-bottom:1px solid #3d5065}
+#terminal .tab{font-size:1.26em;border:none;background:none;opacity:.63;border-radius:0;padding:10px 0 13px}
+#terminal .tab.chosen{color:#7df9dc;opacity:1;box-shadow:0 2px #7df9dc}
+#balance{margin-left:auto;color:#ffdb8d;font-size:1.28em;white-space:nowrap}
+#close{background:none;border:none;padding:0 5px 5px 12px;font-size:2em}
+#terminal #consoles{display:grid;grid-template-columns:42% 1fr;gap:3vw;min-height:0;flex:1}
+#mapWrap{position:relative;overflow:hidden;border:1px solid #334964;border-radius:13px;background:#0a1a2c}
+#map{display:block;width:100%;height:100%}
+#mapCaption{position:absolute;bottom:0;left:0;right:0;background:linear-gradient(transparent,#041224 40%);padding:26px 14px 12px;color:#b5cbe6;font-size:.95em}
+#mapCaption strong{display:block;color:white;font-size:1.26em;margin:4px 0}
+#panel{display:flex;flex-direction:column;gap:2.4vh;justify-content:center;min-height:0}
+#panel h2{font-size:1.45em;margin:0}
+#panel p{font-weight:500;line-height:1.45;color:#c3d5ec}
+#panel button{padding:1.8vh 1.6vw;text-align:left;background:#102338;letter-spacing:0;border:1px solid #354f69;border-radius:10px}
+#panel button:not(:disabled):active{background:#27525b}
+#panel button:disabled{opacity:.68}
+#panel button.primary{background:#75ffe1;color:#041529;text-align:center;border:0}
+#panel button.danger{color:#ff9daf;text-align:center;background:none;border-color:#ac6373}
+#panel strong{display:block;font-size:1.23em;margin:3px 0;color:#f5fbff}
+#panel em{font-size:1.2em;float:right;font-style:normal;color:#ffda8b}
+#panel small{margin:0;font:800 .85em system-ui;letter-spacing:1px}
+#panel span{color:#b4cbe0;font-size:.97em;font-weight:500}
+#panel .long small{color:#ff98b3}
+#panel .long{border-left:3px solid #ff98b3}
+#panel .short{border-left:3px solid #75ffe1}
+#menu{z-index:2}
+@media(max-height:350px){
+    #panel{gap:1.5vh}
+    .shell{height:94vh;gap:2vh}
+    #menu{gap:6px}
+    #menu button{padding:9px}
+}
+@media(max-width:680px){
+    #dispatch{padding:9px}
+    #dispatch svg{display:none}
+    #pedals button{font-size:.87em;letter-spacing:0}
+    #route{font-size:.93em}
+    #district{font-size:1.25em;letter-spacing:1px}
+    #info{padding:6px 9px}
+    #panel strong{font-size:1.06em}
+}
+body.in-panel header,body.in-panel footer,body.in-panel #zone,body.in-panel #hud{visibility:hidden}
+#notice{top:auto;bottom:23%;border-radius:4px;text-shadow:0 2px 6px #000}
+#terminal{background:linear-gradient(112deg,#030b1bf7 22%,#07152ef0 67%,#1d103bed)}
+#route{position:absolute;left:50%;transform:translateX(-50%);white-space:nowrap}
+#alert{position:absolute;left:50%;bottom:36%;transform:translateX(-50%);color:#ffd997;background:#120a14dd;border-top:2px solid #ffab66;font-size:.92em;white-space:nowrap;padding:5px 9px;pointer-events:none}
+#pause{margin-left:auto}
+#actions{margin-left:auto}
+@media(max-height:350px){
+    #land,#notice{bottom:25%}
+    #alert{bottom:42%}
+    #panel button{padding:1.3vh 1.4vw}
+    #panel p{font-size:.92em}
+}

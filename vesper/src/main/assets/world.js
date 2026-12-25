@@ -14,7 +14,8 @@ const region=(x,z)=>Math.floor(hash(Math.floor(x/5),Math.floor(z/5),99)*5);
 function block(x,z){
     const type=region(x,z), rand=k=>hash(x,z,k);
     const water=rand(8)<.09 || (type===1 && rand(3)<.45);
-    return {type, water, w:34+rand(1)*32,d:38+rand(2)*26,
+    const port=!water && ((x%3===0 && (z-1)%3===0) || rand(206)<.13);
+    return {type, water, port, w:34+rand(1)*32,d:38+rand(2)*26,
         h:water?0:24+Math.floor(rand(4)*[135,65,155,230,110][type]),
         x:x*100+50,z:z*100+50};
 }
@@ -27,7 +28,7 @@ function safe(x,y,z){
     if(bridge(Math.floor(x/100),Math.round(z/100)) && Math.abs(z-Math.round(z/100)*100)<46 && Math.abs(y-46)<5 && dx<9) return false;
     if(y<16 && dx<42 && dz<42) return false;
     if(y<b.h+6 && dx<b.w/2+5 && dz<b.d/2+5) return false;
-    return !(y<b.h+31 && dx<10 && dz<10);
+    return b.port || !(y<b.h+31 && dx<10 && dz<10);
 }
 const sky=new T.Mesh(new T.SphereGeometry(1300,40,24),new T.ShaderMaterial({
     side:T.BackSide,depthWrite:false,
@@ -42,7 +43,7 @@ const sky=new T.Mesh(new T.SphereGeometry(1300,40,24),new T.ShaderMaterial({
 }));
 scene.add(sky);
 const geo=new T.BoxGeometry();
-const params=new T.InstancedBufferAttribute(new Float32Array(8000*4),4);
+const params=new T.InstancedBufferAttribute(new Float32Array(10000*4),4);
 geo.setAttribute('spec',params);
 const towers=new T.InstancedMesh(geo,new T.ShaderMaterial({
  vertexShader:`attribute vec4 spec; varying vec4 s; varying vec3 p,n; varying float dist;
@@ -75,7 +76,7 @@ const towers=new T.InstancedMesh(geo,new T.ShaderMaterial({
     vec3 mist=mix(vec3(.06,.13,.26),vec3(.43,.22,.45),smoothstep(-40.,155.,p.y));
     gl_FragColor=vec4(mix(c,mist,fog),1.);
  }`
-}),8000);
+}),10000);
 towers.frustumCulled=false;
 scene.add(towers);
 const matrix=new T.Matrix4();
@@ -106,7 +107,7 @@ function generate(cx,cz){
     ads.length=0;
     box(cx*100,0,cz*100,2000,1,2000,0,2);
     for(let i=cx-7;i<=cx+7;i++)for(let j=cz-7;j<=cz+7;j++){
-        const {x,z,type,w,d,h,water}=block(i,j), col=palette[type];
+        const {x,z,type,w,d,h,water,port}=block(i,j), col=palette[type];
         const rand=k=>hash(i,j,k);
         // Suspended road deck and luminous lane markers.
         box(x,4,z-50,100,2,13,0x13182c);
@@ -135,13 +136,25 @@ function generate(cx,cz){
             box(x,h*(l+1)/tiers,z,w*size+1,1.6,d*size+1,0x141832);
             if(type!==1 || l===1) box(x,h*(l+1)/tiers-1.2,z,w*size+.6,.62,d*size+.6,col);
         }
-        if(type===3 || type===4){
-            for(let l=0;l<3;l++)box(x,h+7+3*l,z,15-l*3,.7,15-l*3,col);
+        if(port){
+            // A clear, 30 m landing deck replaces the mast and antennas.
+            box(x,h+1.5,z,30,1.4,30,0x0e2035);
+            box(x,h+1.3,z,30.4,.4,30.4,0x39eada);
+            for(const side of [-1,1]){
+                box(x+side*4,h+2.25,z,1.6,.1,12,0xb3ffff);
+                box(x,h+2.25,z+side*12,23,.1,.7,0x47cabc);
+                box(x+side*12,h+2.25,z,.7,.1,23,0x47cabc);
+            }
+            box(x,h+2.25,z,8,.1,1.6,0xb3ffff);
+        }else{
+            if(type===3 || type===4){
+                for(let l=0;l<3;l++)box(x,h+7+3*l,z,15-l*3,.7,15-l*3,col);
+            }
+            box(x,h+2,z,12,5,12,0x222345);
+            const mast=6+rand(5)*21;
+            box(x,h+mast/2,z,1,mast,1,0x353853);
+            box(x,h+mast,z,1.6,1.6,1.6,0xff3559);
         }
-        box(x,h+2,z,12,5,12,0x222345);
-        const mast=6+rand(5)*21;
-        box(x,h+mast/2,z,1,mast,1,0x353853);
-        box(x,h+mast,z,1.6,1.6,1.6,0xff3559);
         if(type===4 || type===2)box(x+w*.5,h*.31,z,1,h*.56,2,col);
         if(Math.abs(i-cx)<4 && Math.abs(j-cz)<4 && h>54){
             const ad=new T.Mesh(plane,posters[Math.floor(rand(9)*words.length)]);
