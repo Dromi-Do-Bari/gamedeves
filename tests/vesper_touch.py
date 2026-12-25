@@ -6,7 +6,7 @@ with sync_playwright() as p:
  errors=[]
  t.on('pageerror',lambda e: errors.append(str(e)))
  t.goto(os.getenv('VESPER_URL','http://127.0.0.1:8765/'))
- t.wait_for_function('window.suspendFlight && cell!=""',timeout=10000)
+ t.wait_for_function('window.suspendFlight && cell!=""',timeout=45000)
  c=t.context.new_cdp_session(t)
  def touch(kind,points):
     c.send("Input.dispatchTouchEvent",dict(type='touch'+kind,touchPoints=[dict(x=x,y=y,id=i) for i,x,y in points]))

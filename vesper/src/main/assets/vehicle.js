@@ -2,7 +2,7 @@
 // +Z points toward the tail, the craft flies along -Z.
 function buildCar(){
     const coords=[],colors=[],types=[];
-    const paint=0xd6e0e7, dark=0x101827, frame=0x3e495a, glass=0x051322;
+    const paint=0x9caabd, dark=0x101827, frame=0x3e495a, glass=0x051322;
     const red=0xff132c, ice=0x43f5ff, amber=0xff7935;
     function tri(a,b,c,tint,kind){
         for(const v of [a,b,c]){
@@ -46,6 +46,15 @@ function buildCar(){
         loft(s*1.56,[[.8,.22,-.54,-.22,.1],[2.03,.47,-.6,.02,.12],[3.15,.42,-.45,.23,.13]],dark);
         loft(s*1.57,[[1.25,.25,.5,.61,.03],[2.1,.3,.49,.68,.06],[3.06,.22,.46,.72,.05]],frame);
         for(let j=0;j<5;j++)bar(s*1.58,.65+j*.012,2.1+j*.16,.39,.04,.085,dark);
+        for(let i=0;i<5;i++){
+            bar(s*(.55+i*.21),.34,3.187,.026,.13,.025,frame);
+            bar(s*(.46+i*.18),-.287,3.104,.036,.204,.128,0x263344);
+        }
+        // Heat shields, reinforced canopy edge, rear struts and flared intakes.
+        loft(s*1.02,[[.54,.037,.89,1.05,.026],[.9,.05,.83,.975,.027],[2.25,.098,.403,.547,.045]],frame);
+        loft(s*1.53,[[1.24,.15,.41,.58,.035],[2.08,.27,.54,.67,.037],[2.91,.261,.47,.564,.041]],dark);
+        bar(s*1.15,.62,2.77,.09,.31,.16,frame);
+        bar(s*1.85,.30,2.96,.21,.046,.16,0xff6532,2);
         bar(s*1.92,-.06,2.15,.08,.08,1.65,ice,2);
         bar(s*1.51,.52,-1.7,.48,.055,.12,ice,2);
         bar(s*.92,.28,2.99,1.52,.35,.3,dark);
@@ -68,6 +77,7 @@ function buildCar(){
         }
     }
     bar(0,.77,2.74,3.4,.085,.38,dark);
+    bar(0,.795,2.936,.72,.035,.042,red,3);
     bar(0,.793,2.93,3.32,.03,.035,paint);
     bar(0,.31,3.167,.75,.048,.03,red,3);
     bar(0,.055,3.137,.74,.27,.12,0x0d1523);
@@ -93,24 +103,42 @@ function buildCar(){
             color0=base;mode=kind;
             gl_Position=projectionMatrix*viewMatrix*vec4(p,1.);
         }`,
-        fragmentShader:atmosphere+`
+        fragmentShader:atmosphere+lightingGLSL+`
         uniform float braking,power;
-        uniform sampler2D rooms;
         varying vec3 color0,p,n,body;varying float mode;
         void main(){
             vec3 normal=normalize(n)*(gl_FrontFacing?1.:-1.);
-            vec3 view=normalize(p-cameraPosition),r=reflect(view,normal);
+            vec3 view=normalize(p-cameraPosition);
             float wet=grain(body.xz*1.6+body.y);
-            float fresnel=pow(1.-abs(dot(view,normal)),3.);
-            vec3 c=color0*(.26+.54*max(0.,normal.y)+.08*wet)*vec3(.76,.88,1.);
-            vec2 uv=vec2(atan(r.x,r.z)*.6,r.y*.8)+p.xz*.003;
-            vec3 env=texture2D(rooms,uv).rgb*.8;
-            env=mix(env,skyColor(r),smoothstep(.0,.28,r.y));
-            c+=env*(.23+.46*fresnel+.26*mode);
-            c+=vec3(.86,.12,.20)*pow(max(0.,dot(r,normalize(vec3(-1.,.55,.2)))),6.);
-            c+=vec3(.04,.77,1.)*pow(max(0.,dot(r,normalize(vec3(1.,.1,.2)))),8.);
-            c+=vec3(.04,.5,.82)*max(0.,-normal.y)*.46;
-            if(mode>1.5)c=color0*(mode<2.5?1.2:mode<3.5?.92+.72*braking:.91+.55*power);
+            vec2 cells=vec2(body.x+body.y,body.z-body.y)*36.;
+            vec2 bead=fract(cells)-.5;
+            float radius=grain((floor(cells)+.5)/256.)*.39;
+            float water=smoothstep(.04,.25,radius)*(1.-smoothstep(.0,.3,length(bead)));
+            normal=normalize(normal+vec3(bead.x,.13,bead.y)*water*.66*rainfall);
+            vec3 r=reflect(view,normal);
+            float rim=pow(max(0.,1.-abs(dot(view,normal))),4.);
+            float glass=step(.5,mode);
+            float facing=max(0.,dot(normal,solar));
+            float sun=sunlightPower()*(detail?lightAt(p+normal*.27):.71);
+            vec3 c=color0*(.18+.26*max(0.,normal.y)+.07*wet)*vec3(.69,.78,.93);
+            c+=color0*vec3(1.,.52,.23)*sun*facing*.78;
+            vec3 env=environment(r,p)*.93;
+            env=mix(env,skyColor(r),smoothstep(.13,.53,r.y));
+            c+=env*(.19+.57*rim+.28*glass+.04*rainfall);
+            c+=vec3(1.,.68,.37)*pow(max(0.,dot(r,solar)),105.)*sun;
+            c+=vec3(.72,.065,.09)*pow(max(0.,dot(r,normalize(vec3(-1.,.55,.2)))),9.);
+            c+=vec3(.04,.59,.95)*pow(max(0.,dot(r,normalize(vec3(1.,.1,.2)))),10.);
+            c+=vec3(.04,.47,.89)*max(0.,-normal.y)*.39;
+            if(mode>1.5)c=color0*(mode<2.5?1.2:mode<3.5?.92+.72*braking:.84+.66*power);
+            // Segmented radial heat exchanger, a bright rim and a dark turbine hub.
+            if(mode>3.5 && body.z>3.1){
+                vec2 radial=vec2(abs(body.x)-1.54,body.y+.15);
+                float r0=length(radial);
+                float blades=sin(atan(radial.y,radial.x)*16.+clock*26.);
+                c=mix(c*vec3(.09,.16,.23),c*(.69+.22*blades),smoothstep(.03,.12,r0));
+                c+=vec3(.53,1.,1.)*(1.-smoothstep(.0,.027,abs(r0-.213)));
+                c+=vec3(.83,.9,1.)*power*(1.-smoothstep(.04,.16,r0));
+            }
             gl_FragColor=vec4(pow(c,vec3(2.2)),1.);
             #include <colorspace_fragment>
         }`

@@ -9,3 +9,12 @@ The files in `src/main/assets/textures` embed the original 1K JPEG diffuse, Open
 - [concrete_pavement_02](https://polyhaven.com/a/concrete_pavement_02) · Charlotte Baglioni
 - [metal_plate_02](https://polyhaven.com/a/metal_plate_02) · Rob Tuytel
 - [exterior_wall_cladding_02](https://polyhaven.com/a/exterior_wall_cladding_02) · Charlotte Baglioni
+
+## Atmosphere and street art · 0.7.0
+
+Two additional [Poly Haven CC0](https://polyhaven.com/license) panoramas supply the sky and highlights on reflective surfaces. They were tone mapped from Radiance HDR to JPEG before packaging.
+
+- [Industrial Sunset (Pure Sky)](https://polyhaven.com/a/industrial_sunset_puresky) by Sergej Majboroda and Jarod Guest. The game uses a 3072 × 900 sky crop of the 4K panorama.
+- [Shanghai Bund](https://polyhaven.com/a/shanghai_bund) by Greg Zaal. The game uses the 2K panorama as an environment map.
+
+The shopfronts, architectural surfaces and billboard illustrations are original game texture sheets generated with OpenAI image generation. They are applied to the three-dimensional scene at runtime. The five embedded JPEGs in `src/main/assets/art/` load without a network request. Each file calls `cityMap(key, dataURL)`. The rows of `arcade` are individual storefronts. The four quadrants of `towers` contain office windows, apartment balconies, machinery and cladding. Each quadrant of `neon` contains an advertisement.

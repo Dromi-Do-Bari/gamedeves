@@ -34,6 +34,9 @@ h1,p{margin:0}p{line-height:1.8;color:#cedaf6}
 .observing #streetTools{display:flex}
 .observing header,.observing footer,.observing #hud,.observing #zone,.observing #notice{display:none}
 @media(max-height:340px){#menu{gap:7px}#menu p{line-height:1.55}#menu button{padding:9px}}
+#menu>div{display:flex;justify-content:center;flex-wrap:wrap;gap:6px}
+@media(max-width:740px){#menu button{padding:9px 7px;letter-spacing:.3px}}
+@media(max-height:300px){#menu p{font-size:10px}#menu h1{font-size:16px}}
 </style>
 <link rel="stylesheet" href="terminal.css">
 <canvas id="scene"></canvas><canvas id="hud"></canvas>
@@ -65,7 +68,13 @@ h1,p{margin:0}p{line-height:1.8;color:#cedaf6}
 <div id="streetTools"><button id="angle">Другой ракурс</button><button id="leaveStreet">К полёту</button></div>
 <div id="menu" hidden><h1>VESPER</h1><p id="status"></p>
 <p>Слева внизу ведите палец в стороны для поворота, вверх и вниз для смены высоты.<br>Для заднего хода удерживайте тормоз после остановки.<br>Спринт — пройдите пять колец на время.</p>
-<div><button id="view">Камера</button> <button id="quality">Графика</button> <button id="street">Улицы</button></div>
+<div><button id="view">Камера</button> <button id="quality">Графика</button> <button id="weather">Погода</button> <button id="street">Улицы</button></div>
 <div><button id="resume">Продолжить</button> <button id="desk">Заказы</button> <button id="race">Спринт</button> <button id="next">Новый город</button></div></div>
-<script>if (!document.createElement('canvas').getContext('webgl2')) {document.body.innerHTML="<p style=padding:10%>Для полёта нужен WebGL 2. Обновите Android System WebView и перезапустите игру.</p>";}</script><script src="three.min.js"></script><script src="world.js"></script><script src="surfaces.js"></script><script src="shops.js"></script><script src="materials.js"></script><script src="courier.js"></script><script src="dynamics.js"></script><script src="flight.js"></script><script src="landing.js"></script><script src="terminal.js"></script><script src="vehicle.js"></script><script src="citizens.js"></script><script src="transit.js"></script><script src="streets.js"></script><script src="render.js"></script>
+<script>if (!document.createElement('canvas').getContext('webgl2')) {document.body.innerHTML="<p style=padding:10%>Для полёта нужен WebGL 2. Обновите Android System WebView и перезапустите игру.</p>";}</script><script src="three.min.js"></script><script src="world.js"></script><script src="weather.js"></script>
+<script src="art/arcade.js"></script>
+<script src="art/towers.js"></script>
+<script src="art/neon.js"></script>
+<script src="art/sunset.js"></script>
+<script src="art/river.js"></script>
+<script src="surfaces.js"></script><script src="materials.js"></script><script src="courier.js"></script><script src="dynamics.js"></script><script src="flight.js"></script><script src="landing.js"></script><script src="terminal.js"></script><script src="vehicle.js"></script><script src="profiles.js"></script><script src="citizens.js"></script><script src="transit.js"></script><script src="streets.js"></script><script src="vents.js"></script><script src="downpour.js"></script><script src="render.js"></script>
 </html>

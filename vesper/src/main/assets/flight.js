@@ -26,8 +26,8 @@ try{
     const data=JSON.parse(localStorage.vesper1);
     if(data){seed=data.seed;pos.fromArray(data.pos);goal.fromArray(data.goal);yaw=data.yaw;count=data.count;Object.assign(career,data.career);}
 }catch(e){}
-// A 0.5 save can be inside the new shop canopy.
-if(pos.y<19 && !safe(pos.x,pos.y,pos.z))pos.y=19;
+// Older saves can start inside a new canopy or ventilation deck.
+if(pos.y<21 && !safe(pos.x,pos.y,pos.z))pos.y=21;
 // The sprint temporarily borrows the camera. Never overwrite the free-flight save.
 let flight=null,elapsed=0,running=false,best=0;
 const course=[[0,83,-290],[300,110,-300],[300,60,-600],[0,90,-600],[0,130,-1000]];
@@ -165,7 +165,7 @@ const ctx=glowCanvas.getContext('2d'),gradient=ctx.createRadialGradient(32,32,0,
 gradient.addColorStop(0,'#ffffffff');gradient.addColorStop(.15,'#ff254ba0');gradient.addColorStop(1,'#ff004400');
 ctx.fillStyle=gradient;ctx.fillRect(0,0,64,64);
 const points=new T.BufferGeometry();
-const halos=new T.Points(points,new T.PointsMaterial({size:9,map:new T.CanvasTexture(glowCanvas),
+const halos=new T.Points(points,new T.PointsMaterial({size:7,opacity:.81,map:new T.CanvasTexture(glowCanvas),
     blending:T.AdditiveBlending,transparent:true,depthWrite:false}));
 halos.frustumCulled=false;scene.add(halos);
 const beacons=new T.BufferAttribute(new Float32Array(225*3),3);
@@ -266,6 +266,7 @@ function frame(ms){
 window.addEventListener('DOMContentLoaded',()=>{
     lastPose.copy(pos);lastYaw=yaw;
     move(0);
+    forecast(0,true);
     resize();
     requestAnimationFrame(frame);
 });

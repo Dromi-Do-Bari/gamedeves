@@ -12,8 +12,9 @@ def run():
         page = browser.new_page(viewport={'width': 800, 'height': 380},
                                 has_touch=True, is_mobile=True)
         page.set_default_timeout(30000)
-        # Software WebGL can starve the input queue. Presets have their own rendering tests.
-        page.add_init_script('localStorage.vesperQuality="1"')
+        # Drive the same frame loop as the motion suite. Browser vsync must not
+        # advance the simulated flight between the braking check and a touch.
+        page.add_init_script('localStorage.vesperQuality="1";window.requestAnimationFrame=()=>0')
         errors = []
         page.on('pageerror', lambda error: errors.append(str(error)))
         # Load the v0.3 format, including an existing ring route.
@@ -45,12 +46,15 @@ def run():
                 release();keys.KeyS=true;
                 for(let n=0;n<90 && speed>0;n++)tick();
                 release();
-                if(distance()>32 || $('land').disabled)throw Error('Approach failed '+JSON.stringify(pos));
+                frame(prev+1000/60);
+                if(distance()>32 || $('land').hidden || $('land').disabled)throw Error('Approach failed '+JSON.stringify(pos));
             }""", altitude)
             page.tap('#land')
             page.evaluate("""()=>{
                 for(let n=0;n<100 && docking;n++)move(.02);
                 if(docking)throw Error('Landing failed');
+                frame(prev+1000/60);
+                if(renderer.getContext().getError())throw Error('WebGL after landing');
             }""")
 
         arrive(128)

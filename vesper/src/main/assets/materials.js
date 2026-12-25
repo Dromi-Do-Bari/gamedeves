@@ -9,95 +9,63 @@ function makeNoise(){
     map.generateMipmaps=true;map.needsUpdate=true;
     return map;
 }
-// Each room gets its own light temperature, ceiling strip, blinds and silhouettes.
-// Mipmaps filter this detail when high floors recede below a pixel.
-function makeRooms(){
-    const a=document.createElement('canvas'),g=a.getContext('2d');
-    a.width=a.height=1024;
-    let seed=812;
-    function noise(){seed=Math.imul(1664525,seed)+1013904223|0;return (seed>>>0)/4294967296}
-    const pick=arr=>arr[Math.floor(noise()*arr.length)];
-    function panel(x,y,w,h,fill){g.fillStyle=fill;g.fillRect(x,y,w,h)}
-    for(let j=0;j<32;j++)for(let i=0;i<32;i++){
-        const x=i*32,y=j*32,lit=noise()<.46;
-        const tint=pick(['#fff4d8','#ffb278','#9fcfff','#82cedd','#ffddaa','#a0b7f7','#c8ebff']);
-        panel(x,y,32,32,'#080e1a');
-        panel(x,y+26,32,1,'#243146');
-        panel(x+1,y+2,30,22,lit?tint:pick(['#0d162a','#162137','#152134','#0c1421']));
-        if(lit){
-            const glow=g.createLinearGradient(x,y,x,y+24);
-            glow.addColorStop(0,'rgba(6,10,27,.02)');
-            glow.addColorStop(.46,'rgba(6,10,27,.35)');
-            glow.addColorStop(1,'rgba(6,10,27,.82)');
-            panel(x+1,y+2,30,22,glow);
-            panel(x+5,y+4,18,1,'#fffae9');
-            panel(x+2+noise()*16,y+7,2+noise()*6,17,'#162535bb');
-            if(noise()<.45)for(let k=4;k<18;k+=3)panel(x+1,y+k,30,1,'#100d2277');
-            if(noise()<.53)panel(x+1,y+2,30,1+noise()*9,'#212b42');
-            for(let k=0;k<4;k++)panel(x+noise()*25,y+16+noise()*6,3+noise()*5,4,'#0e1c29ce');
-        }
-        panel(x+16,y+1,1,24,'#0b1120cc');
-        panel(x,y,32,1,'#374055');
-    }
-    const map=new T.CanvasTexture(a);
-    map.wrapS=map.wrapT=T.RepeatWrapping;
-    map.anisotropy=Math.min(4,renderer.capabilities.getMaxAnisotropy());
-    return map;
-}
 const wetUniforms={...surfaceUniforms,
-    clock:{value:0},grit:{value:makeNoise()},rooms:{value:makeRooms()},shops:{value:makeArcade()},
+    clock:{value:0},grit:{value:makeNoise()},
     mirror:{value:null},mirrorLevel:{value:.5},mirrorVP:{value:new T.Matrix4()},inMirror:{value:false},reflecting:{value:false}
 };
-const atmosphere=`
+const atmosphere=climateGLSL+`
 uniform sampler2D grit;
 uniform float clock;
 float grain(vec2 q){return texture2D(grit,q).r;}
-vec3 haze(vec3 n){
-    float angle=dot(n,normalize(vec3(.24,.18,-1.)));
-    float light=pow(max(0.,angle),7.);
-    vec3 city=mix(vec3(.095,.28,.40),vec3(.69,.33,.32),light);
-    return mix(city,vec3(.034,.072,.155),smoothstep(.0,.50,n.y));
-}
-vec3 skyColor(vec3 n){
-    vec3 sun=normalize(vec3(.24,.18,-1.));
-    float d=distance(sun,n);
-    vec3 sky=haze(n);
-    vec2 uv=n.xz/(.13+max(n.y,0.))*.019;
-    uv.x+=clock*.00036;
-    float clouds=grain(uv)*.48+grain(uv*2.08)*.27+grain(uv*4.38)*.17+grain(uv*9.)*.08;
-    float cover=smoothstep(.35,.68,clouds);
-    sky+=vec3(.88,.45,.24)*exp(-d*7.);
-    sky+=vec3(.95,.86,.63)*(1.-smoothstep(.035,.037,d));
-    sky=mix(sky,vec3(.063,.097,.192)+vec3(.42,.2,.17)*exp(-d*3.),cover*.8*smoothstep(-.05,.14,n.y));
-    return sky;
+vec3 haze(vec3 n){return mistColor(n);}
+vec3 skyColor(vec3 ray){
+    vec3 n=normalize(ray);
+    float d=distance(solar,n);
+    // Panorama was exposed at azimuth 0.601, elevation 4.04 degrees.
+    // The upper crop is remapped so its solar disc tracks the shadow camera.
+    vec2 polar=vec2(atan(n.x,-n.z)*.159155+.56358,asin(clamp(n.y,-1.,1.))*.31831);
+    float y=.414*polar.y+max(0.,polar.y-.095)*.88;
+    vec3 clouds=texture2D(sunset,vec2(polar.x,clamp((y+.08594)*1.7067,.02,.997))).rgb;
+    float luma=dot(clouds,vec3(.3,.55,.15));
+    vec3 night=vec3(.022,.035,.092)+vec3(.085,.113,.17)*luma;
+    vec3 day=pow(clouds,vec3(1.34,1.63,1.7))*vec3(1.23,.9,.95);
+    day+=vec3(.93,.34,.075)*exp(-d*6.);
+    day*=vec3(.79,.88,1.)+.23*smoothstep(.22,.6,ray.y);
+    vec3 sky=mix(night,day,daylight);
+    vec2 flow=n.xz/(.23+max(n.y,0.))*.011;
+    flow.x+=clock*.00052;
+    float vapor=grain(flow)*.56+grain(flow*2.7)*.30+grain(flow*6.6)*.14;
+    vec3 front=vec3(.085,.15,.235)*(.52+vapor*1.14)+luma*.12;
+    sky=mix(sky,front,storm*.93);
+    sky+=sunlightPower()*vec3(1.,.85,.56)*(.36*exp(-d*19.)+1.6*(1.-smoothstep(.013,.015,d)));
+    return mix(mistColor(n),sky,smoothstep(-.075,.13,n.y));
 }
 `;
-const sky=new T.Mesh(new T.SphereGeometry(1300,40,24),new T.ShaderMaterial({
+const sky=new T.Mesh(new T.SphereGeometry(1300,44,28),new T.ShaderMaterial({
     uniforms:wetUniforms,side:T.BackSide,depthWrite:false,
     vertexShader:`varying vec3 v;void main(){v=position;gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.);}`,
     fragmentShader:atmosphere+`
     varying vec3 v;
     void main(){
         vec3 n=normalize(v);
-        vec3 sky=skyColor(n);
+        vec3 c=skyColor(n);
         float a=atan(n.z,n.x);
         for(int i=0;i<3;i++){
             float u=a*(75.+float(i)*23.);
             float h=grain(vec2((floor(u)+.5)/256.,.33+float(i)*.07));
-            float top=h*h*.18+.025-float(i)*.042;
+            float top=h*h*.115+.015-float(i)*.041;
             if(n.y<top){
                 float lit=step(.81,grain(vec2(floor(u*7.),floor(n.y*400.))/256.))*smoothstep(-.05,.08,n.y);
-                sky=mix(sky,haze(n)*.58+lit*vec3(.21,.17,.13),.50*smoothstep(-.09,.015,n.y));
+                c=mix(c,haze(n)*.85+lit*vec3(.21,.17,.13),.42*smoothstep(-.09,.015,n.y)*smoothstep(0.,.04,top-n.y));
             }
         }
-        gl_FragColor=vec4(pow(sky,vec3(2.2)),1.);
+        gl_FragColor=vec4(pow(c,vec3(2.2)),1.);
         #include <colorspace_fragment>
     }`
 }));
-sky.renderOrder=10;
-scene.add(sky);
+sky.renderOrder=10;scene.add(sky);
 const geo=new T.BoxGeometry();
-const params=new T.InstancedBufferAttribute(new Float32Array(10000*4),4);
+const params=new T.InstancedBufferAttribute(new Float32Array(20000*4),4);
 geo.setAttribute('spec',params);
 const towers=new T.InstancedMesh(geo,new T.ShaderMaterial({
  uniforms:wetUniforms,
@@ -111,98 +79,147 @@ const towers=new T.InstancedMesh(geo,new T.ShaderMaterial({
  }`,
  fragmentShader:atmosphere+surfaceGLSL+`
  varying vec4 s; varying vec3 p,n,localPos,span;
- uniform sampler2D rooms,mirror,shops;
+ uniform sampler2D towers,arcade,neon,mirror;
  uniform mat4 mirrorVP;
  uniform float mirrorLevel;
  uniform bool inMirror,reflecting;
- vec3 wet(vec3 view,float water){
+ vec2 panelUV(vec2 uv,vec2 quadrant){
+    return (clamp(uv,.004,.996)+quadrant)*.5;
+ }
+ // Different cells start their outward-moving splash rings at different times.
+ vec2 ripples(vec2 ground){
+    vec2 tile=ground*2.7;
+    vec2 cell=floor(tile);
+    float seed=grain((cell+.5)/256.);
+    float age=fract(clock*1.54+seed*17.);
+    vec2 delta=fract(tile)-.5+(vec2(seed,fract(seed*8.74))-.5)*.49;
+    float rad=length(delta);
+    float band=rad-.28*age;
+    return delta*(1.-age)*cos(band*160.)*exp(-abs(band)*35.)*rainfall;
+ }
+ vec3 wet(vec3 view,float water,float dist){
     vec2 rip=p.xz*vec2(.024,.043)+clock*.003;
     float wave=grain(rip)+.45*grain(rip*4.2)-.72;
     vec3 rv=reflect(view,vec3(0.,1.,0.));
-    vec3 env=haze(rv);
+    vec3 env=environment(rv,p)*.76+haze(rv)*.4;
     vec4 q=mirrorVP*vec4(p.x,mirrorLevel,p.z,1.);
     vec2 at=q.xy/q.w*.5+.5;
-    at+=vec2(.005,.019)*wave*(.27+water);
+    at+=vec2(.005,.021)*wave*(.51+water);
+    if(detail && dist<48.)at+=ripples(p.xz)*.12;
     if(reflecting && all(greaterThan(at,vec2(0.))) && all(lessThan(at,vec2(1.)))){
-        env=pow(texture2D(mirror,at).rgb,vec3(.45));
-    }else{
-        env+=texture2D(rooms,vec2((p.x+p.z)*.011,rv.y+.02*wave)).rgb*.38;
+        env=pow(texture2D(mirror,at).rgb,vec3(.4545));
     }
-    return env*(.44+water*.24+.28*pow(1.-abs(view.y),4.))+vec3(.02,.04,.063)*(.9+wave);
+    float fresnel=pow(1.-abs(view.y),4.);
+    float puddle=smoothstep(.3,.67,grain(p.xz*.014)+rainfall*.29);
+    return env*(.31+water*.15+.29*fresnel+.30*puddle)+vec3(.012,.026,.037)*(.9+wave);
+ }
+ vec3 shopWindow(float u,float height){
+    vec2 origin=floor((p.xz-localPos.xz)*.01);
+    float row=mod(floor(u)+origin.x+3.*origin.y+step(.5,n.x),4.);
+    vec2 uv=vec2(fract(u),clamp(height,.01,.99));
+    vec3 front=texture2D(arcade,vec2(uv.x,(row+uv.y)*.25)).rgb;
+    return front*vec3(.88,.9,.96)*(.84+.35*smoothstep(.4,.96,max(max(front.r,front.g),front.b)));
  }
  void main(){
     if(inMirror && p.y<5.1)discard;
     vec3 c=s.rgb;
     vec3 view=normalize(p-cameraPosition);
     float dist=length(p-cameraPosition);
-    float sun=max(0.,dot(n,normalize(vec3(.24,.18,-1.))));
-    float rough=grain(vec2(p.x+p.z,p.y)*.19);
-    if(dist>335. && s.a<1.5){
-        if(s.a<.5)c=vec3(.044,.075,.131)+.6*texture2D(rooms,vec2(p.x+p.z,p.y)/106.).rgb;
-        else c*=.81;
-    }else if(s.a<.5 && abs(n.y)<.5){
-        float u=abs(n.x)>.5?p.z:p.x;
-        float width=abs(n.x)>.5?span.z:span.x;
-        float edge=width*.5-abs(abs(n.x)>.5?localPos.z:localPos.x);
-        float yEdge=span.y*.5-abs(localPos.y);
-        vec2 uv=vec2(u/2.5,p.y/3.45);
-        float section=grain(vec2(floor((p.x-localPos.x)/100.),floor((p.z-localPos.z)/100.))/256.);
-        uv.x*=section>.52?1.27:.85;
-        vec3 room=texture2D(rooms,uv/32.+section).rgb;
-        float mask=step(.68,edge)*step(1.2,yEdge);
-        float row=fract(uv.x/5.);
-        float rib=1.-smoothstep(.023,.037,abs(row-.5));
-        float fr=pow(1.-abs(dot(view,n)),3.);
-        vec3 rv=reflect(view,n);
-        vec3 glass=texture2D(rooms,vec2(atan(rv.x,rv.z)*.7+section,rv.y*.8)).rgb;
-        vec3 reflected=mix(glass*.64,haze(rv),smoothstep(-.1,.42,rv.y));
-        vec3 metal=vec3(.045,.065,.105)+vec3(.09,.065,.041)*sun;
-        c=metal*(.77+.30*rough)+s.rgb*.019;
-        float inside=.44+.44*grain(vec2(floor(uv.x/3.),floor(uv.y))/256.);
-        c+=mask*(1.-rib)*((room*mix(vec3(1.),s.rgb,.13))*inside+reflected*(.15+.62*fr));
-        c+=mask*rib*vec3(.045,.055,.074);
-        c+=s.rgb*.26*exp(-yEdge/2.)+s.rgb*.13*exp(-edge*.68);
-        c*=.72+.28*smoothstep(8.,75.,p.y);
+    vec3 rv=reflect(view,n);
+    float sun=max(0.,dot(n,solar))*sunlightPower();
+    float fr=pow(max(0.,1.-abs(dot(view,n))),3.);
+    vec3 tangent=vec3(n.z,0.,-n.x);
+    float lateral=dot(localPos,tangent);
+    float width=abs(n.x)>.5?span.z:span.x;
+    float edge=width*.5-abs(lateral);
+    float yEdge=span.y*.5-abs(localPos.y);
+    float rough=grain(vec2(p.x+p.z,p.y)*.12);
+    if(s.a>3.5){
+        float id=floor(s.a-3.5);
+        vec2 uv=vec2(lateral/30.,localPos.y/15.)+.5;
+        c=texture2D(neon,panelUV(uv,vec2(mod(id,2.),floor(id*.5)))).rgb;
+        c*=1.08+.035*sin(uv.y*970.-clock*7.);
     }else if(s.a>2.5){
-        float u=dot(vec3(n.z,0.,-n.x),localPos)/16.7+2.;
-        float row=mod(floor(u)+floor((p.x-localPos.x)*.01)+floor((p.z-localPos.z)*.03)+step(.5,n.x),4.);
-        vec2 uv=vec2(fract(u),clamp(localPos.y/4.56+.5,.006,.994));
-        vec4 glass=texture2D(shops,vec2(.5+uv.x*.5,(row+uv.y)*.25));
-        vec2 v=vec2(dot(vec3(n.z,0.,-n.x),view),view.y);
-        vec2 rear=clamp(uv+v*vec2(.086,.21)/max(.4,-dot(view,n)),.006,.994);
-        vec3 store=texture2D(shops,vec2(rear.x*.5,(row+rear.y)*.25)).rgb;
-        c=mix(store,glass.rgb,glass.a);
-        c+=haze(reflect(view,n))*.24*(1.-glass.a);
-        c*=.93-.54*smoothstep(70.,265.,dist);
+        c=shopWindow(lateral/16.7+2.,localPos.y/4.56+.5);
+        c+=environment(rv,p)*(.095+.23*fr);
+        c*=1.-.54*smoothstep(70.,265.,dist);
     }else if(s.a>1.5){
-        c=wet(view,1.);
+        c=wet(view,1.,dist);
+    }else if(s.a<.5 && abs(n.y)<.5){
+        vec2 origin=floor((p.xz-localPos.xz)*.01);
+        float district=grain((origin+.5)/256.);
+        float home=step(.49,district);
+        float floors=5.;
+        float storey=floor(p.y/(3.65*floors));
+        float columnId=floor(lateral/18.);
+        float seed=grain((origin+vec2(columnId,storey)*5.+.5)/256.);
+        vec2 uv=fract(vec2(lateral/18.,p.y/(3.65*floors)));
+        uv.x=mix(uv.x,1.-uv.x,step(.49,seed));
+        // Sample individual horizontal strips of the window atlas. The partial
+        // sixth floor is excluded to avoid clipping blinds across a tile seam.
+        uv.y=mix(.081,.993,uv.y);
+        vec3 room=texture2D(towers,panelUV(uv,vec2(home,1.))).rgb;
+        float windows=smoothstep(.32,.68,max(room.r,room.g));
+        float mask=smoothstep(.24,1.15,min(edge,yEdge));
+        vec3 light=vec3(.95,.83,.76)+seed*vec3(.1,.22,.33);
+        vec3 pane=room*mix(vec3(.48,.62,.78),light,windows)*(.62+.52*seed);
+        if(dist<350.){
+            vec3 env=mix(environment(rv,p)*.58,haze(rv),smoothstep(.08,.38,rv.y));
+            pane+=env*(.16+.61*fr)*(1.-windows*.6);
+        }
+        c=mix(vec3(.037,.053,.08),pane,mask);
+        c+=s.rgb*.10*exp(-edge*.58);
+        if(!detail)c+=vec3(.28,.155,.073)*sun;
     }else if(s.a>.5 && max(max(c.x,c.y),c.z)>.65){
-        c=c*.91+.20;
+        float rail=step(max(span.y,.01),.26);
+        c=c*(1.-.26*rail)+vec3(.14);
+        if(max(span.x,span.z)>75. && span.y<.3)c*=.54+.48*step(.18,fract((p.x+p.z)*.28));
     }else if(n.y>.5 && p.y<5.1){
-        c=wet(view,0.);
+        c=wet(view,0.,dist);
         float side=abs(span.x>span.z?localPos.z:localPos.x);
-        float line=step(side,.13)*step(.51,fract((p.x+p.z)*.15));
-        c+=line*vec3(.55,.38,.17);
+        float line=step(side,.09)*step(.38,fract((p.x+p.z)*.15));
+        float at=abs(mod(dot(p.xz,step(span.zx,span.xz))+50.,100.)-50.);
+        float crosswalk=step(.56,fract((span.x>span.z?p.z:p.x)*.74))*step(7.,at)*step(at,10.);
+        c+=line*vec3(.42,.31,.14)+crosswalk*vec3(.23,.26,.27);
+    }else if(abs(n.y)<.5 && span.y>2.){
+        float panel=step(6.,span.y)*step(23.,width);
+        vec2 uv=fract(vec2(lateral,p.y)/mix(6.,12.,panel));
+        vec3 metal=texture2D(towers,panelUV(uv,vec2(panel,0.))).rgb;
+        c=metal*vec3(.36,.44,.55)+c*.08;
+        c*=.53+.47*smoothstep(.0,.8,min(yEdge,edge));
+        if(!detail)c+=vec3(.18,.093,.045)*sun;
     }else{
         vec2 uv=abs(n.y)>.5?p.xz:vec2(p.x+p.z,p.y);
         vec2 panel=fract(uv/vec2(3.2,1.9));
         float groove=step(.02,min(panel.x,panel.y));
         c=mix(vec3(.05,.074,.12),c,.44)*(.55+.35*groove+.17*rough);
-        c+=vec3(.084,.056,.046)*sun;
-        if(n.y>.5){
-            vec3 rv=reflect(view,n);
-            c+=haze(rv)*(.16+.48*pow(1.-abs(view.y),4.))*(.6+.5*rough);
-        }
+        if(n.y>.5)c+=haze(rv)*(.16+.48*fr)*(.6+.5*rough);
     }
     if(detail && !inMirror && (s.a<.5 || max(max(s.r,s.g),s.b)<.65)){
         c=shadeSurface(c,p,n,view,s.a,dist,span);
     }
-    float fog=1.-exp(-dist*(.00135+dist*.0000039));
-    vec3 mist=haze(view)+vec3(.02,.08,.105)*(1.-smoothstep(5.,90.,p.y));
+    // A mirrored storefront appears on the sidewalk only where the reflected
+    // eye ray actually strikes glass. Fragment noise breaks it into puddles.
+    if(n.y>.5 && abs(span.x-78.)<.05 && dist<98.){
+        vec2 a=abs(localPos.xz);
+        vec3 normal=a.x>a.y?vec3(sign(localPos.x),0.,0.):vec3(0.,0.,sign(localPos.z));
+        float gap=max(a.x,a.y)-33.4;
+        float len=gap/max(.005,-dot(rv,normal));
+        float y=len*rv.y;
+        vec2 warp=vec2(rough-.5,grain(p.xz*.07)-.5);
+        if(detail && dist<27.)warp+=ripples(p.xz);
+        float along=dot(localPos+rv*len,vec3(normal.z,0.,-normal.x));
+        if(y>0. && y<4.56 && len<36. && abs(along)<33.4){
+            vec3 shop=shopWindow(along/16.7+2.+warp.x*.045,y/4.56+warp.y*.15);
+            c+=shop*(.09+.34*fr+.19*rainfall)*(.64+.6*rough);
+        }
+    }
+    float fog=extinction(dist,p.y*.46+cameraPosition.y*.54);
+    vec3 mist=mistColor(view)+vec3(.014,.047,.061)*(1.-smoothstep(5.,90.,p.y));
     c=mix(c,mist,fog);
     gl_FragColor=vec4(pow(max(c,vec3(0.)),vec3(2.2)),1.);
     #include <colorspace_fragment>
  }`
-}),10000);
+}),20000);
 towers.frustumCulled=false;
 towers.layers.enable(2);scene.add(towers);

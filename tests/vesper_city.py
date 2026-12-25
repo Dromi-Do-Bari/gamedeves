@@ -26,6 +26,19 @@ def main():
             window.before=localStorage.vesper1;
         }""")
         assert not textures
+        page.wait_for_function('loadedArt.size===5', polling=100, timeout=60000)
+        for value in [1, 2, 3, 0]:
+            page.tap('#weather')
+            assert page.evaluate('mode=>weather===mode && localStorage.vesperSky==String(mode)', value)
+        page.evaluate("""()=>{
+            for(const moment of [0,78,144,236]){
+                time=moment;forecast(0,true);
+                if(moment===0 && climate.daylight.value!==1)throw Error('Sun');
+                if(moment===78 && climate.rainfall.value<.9)throw Error('Rain front');
+                if(moment===144 && climate.daylight.value!==0)throw Error('Night');
+            }
+            time=0;forecast(0,true);
+        }""")
         page.tap('#quality')
         page.wait_for_function('surfaceUniforms.texReady.value', polling=100, timeout=60000)
         assert len(set(textures)) == 5
@@ -37,6 +50,10 @@ def main():
             if(!paused || !observing || corner.water)throw Error('Observation');
             frame(prev+16);
             if(!surfaceUniforms.sunDepth.value || renderer.getContext().getError())throw Error('Lighting');
+            if(!colorFrame.depthTexture || !compose.uniforms.volumetric.value ||
+               air.width!==Math.ceil(colorFrame.width/4))throw Error('Volume pass');
+            if(plant.count>plant.instanceMatrix.count || vaporGeo.instanceCount>vents.count ||
+               towers.count>towers.instanceMatrix.count)throw Error('Scene capacity');
             window.first=camera.position.toArray();
             let types=new Set(),moved=false;
             const walk=()=>walkers.map(m=>m.instanceMatrix.array.slice(0,m.count*16).join()).join();
@@ -71,13 +88,14 @@ def main():
         }""")
         page.wait_for_function('surfaceUniforms.texReady.value', polling=100, timeout=60000)
         assert page.evaluate("""()=>{
+            $('weather').click();$('weather').click();
             resumeFlight();frame(prev+16);
             return surfaceUniforms.sunDepth.value!==null && !renderer.getContext().getError();
         }""")
         page.reload()
-        assert page.evaluate('quality===3 && career.job.loaded && !observing')
+        assert page.evaluate('quality===3 && career.job.loaded && !observing && weather===2 && climate.rainfall.value===1')
         assert not errors, errors[:2]
-        print('OK: 0.5 migration, local materials, lighting, crowd, six vehicle models, cameras, cargo')
+        print('OK: 0.5 migration, local materials, lighting, rain, fog, crowd, six vehicle models, cameras, cargo')
         browser.close()
 
 

@@ -9,10 +9,10 @@ const passScene=new T.Scene(),screenQuad=new T.Mesh(new T.PlaneGeometry(2,2));
 screenQuad.frustumCulled=false;passScene.add(screenQuad);
 function pass(fragmentShader){
     return new T.ShaderMaterial({
-        uniforms:{source:{value:null},stepUV:{value:new T.Vector2()},glow:{value:softA.texture}},
+        uniforms:{...climate,clock:wetUniforms.clock,volumetric:{value:false},fogLight:{value:air.texture},source:{value:null},stepUV:{value:new T.Vector2()},glow:{value:softA.texture}},
         depthWrite:false,depthTest:false,
         vertexShader:`varying vec2 v;void main(){v=uv;gl_Position=vec4(position.xy,0.,1.);}`,
-        fragmentShader:`uniform sampler2D source,glow;uniform vec2 stepUV;varying vec2 v;
+        fragmentShader:`uniform sampler2D source,glow,fogLight;uniform bool volumetric;uniform float clock,rainfall;uniform vec2 stepUV;varying vec2 v;
         void main(){`+fragmentShader+'\n}'
     });
 }
@@ -29,9 +29,34 @@ const blur=pass(`
     c+=.13*(texture2D(source,v+stepUV*3.1).rgb+texture2D(source,v-stepUV*3.1).rgb);
     gl_FragColor=vec4(c,1.);`);
 const compose=pass(`
-    vec3 c=texture2D(source,v).rgb;
-    c+=texture2D(glow,v).rgb*.78;
-    c*=1.07-.38*dot(v-.5,v-.5);
+    vec2 uv=v;
+    // Sparse refracting water beads collect at the edge of the canopy in a storm.
+    float bead=0.;
+    if(volumetric && rainfall>.48){
+        vec2 g=v*vec2(46.,23.);
+        float mask=smoothstep(.14,.46,length(v-.5));
+        g.y+=clock*.86;
+        vec2 cell=floor(g);
+        float h=fract(sin(dot(mod(cell,83.),vec2(22.13,42.72)))*793.6);
+        vec2 pos=fract(g)-vec2(.16+.66*h,.5+.18*sin(5.*h+clock));
+        float r=.031+h*.085;
+        float radius=length(pos*vec2(1.,.82));
+        float w=mask*smoothstep(.48,1.,rainfall)*step(.70,h)*(1.-smoothstep(.73*r,r,radius));
+        uv-=pos*w*.09;
+        bead=w*smoothstep(.3*r,.86*r,radius)*max(0.,pos.y/r);
+    }
+    vec3 c=texture2D(source,uv).rgb;
+    if(volumetric){
+        vec4 mist=texture2D(fogLight,uv);
+        c=c*(1.-.26*mist.a)+mist.rgb*.59;
+    }
+    vec3 bloom=texture2D(glow,uv).rgb;
+    c+=bloom*.62+vec3(.14,.19,.24)*bead;
+    c*=1.076-.42*dot(v-.5,v-.5);
+    c=mix(vec3(dot(c,vec3(.22,.71,.07))),c,1.08);
+    c=max(vec3(0.),c);
+    // Filmic shoulder keeps the hue of signs and highlights in the rain.
+    c=c*(1.+c*.26)/(1.+c*.49);
     gl_FragColor=vec4(c,1.);
     #include <colorspace_fragment>
 `);
@@ -47,6 +72,11 @@ function sizeTargets(){
     const factor=Math.min(devicePixelRatio*(quality===3?1.55:quality===2?1.35:1),cap/width,Math.sqrt(cap*cap*.57/width/height))*scale;
     const w=Math.round(width*factor),h=Math.round(height*factor);
     renderer.setSize(w,h,false);
+    air.setSize(quality===3?Math.ceil(w/4):1,quality===3?Math.ceil(h/4):1);
+    if(quality===3 && !colorFrame.depthTexture)colorFrame.depthTexture=new T.DepthTexture(1,1,T.UnsignedIntType);
+    if(quality!==3 && colorFrame.depthTexture){
+        colorFrame.dispose();colorFrame.depthTexture=null;
+    }
     colorFrame.samples=quality>=2?Math.min(renderer.capabilities.maxSamples,4):0;
     colorFrame.setSize(quality===1?1:w,quality===1?1:h);
     for(const rt of [softA,softB])rt.setSize(Math.ceil(w/4),Math.ceil(h/4));
@@ -56,6 +86,7 @@ function sizeTargets(){
         sunlightTarget.dispose();
         surfaceUniforms.sunDepth.value=null;
     }
+    compose.uniforms.volumetric.value=quality===3;
     surfaceMode();shadowDirty=true;
     $('quality').textContent='Графика · '+presets[quality];
 }
@@ -89,29 +120,8 @@ function drawReflection(){
     wetUniforms.mirror.value=reflection.texture;
     sky.position.copy(camera.position);
 }
-// Rain falls in a moving 56 m volume, so it follows perspective, bank and airspeed.
-const rainGeo=new T.BufferGeometry();
-const droplets=new Float32Array(1500*6);
-for(let i=0;i<droplets.length;i+=6){
-    for(let k=0;k<3;k++)droplets[i+k]=droplets[i+k+3]=Math.random()*56;
-}
-rainGeo.setAttribute('position',new T.BufferAttribute(droplets,3));
-const rain=new T.LineSegments(rainGeo,new T.ShaderMaterial({
-    uniforms:{clock:wetUniforms.clock,wind:{value:new T.Vector3()}},
-    transparent:true,depthWrite:false,blending:T.AdditiveBlending,
-    vertexShader:`uniform float clock;uniform vec3 wind;varying float weight;
-    void main(){
-        float end=mod(float(gl_VertexID),2.);
-        vec3 p=mod(position+vec3(1.,-23.,1.)*clock-cameraPosition+28.,56.)-28.;
-        weight=.29*(1.-smoothstep(8.,28.,length(p)))*(.15+.85*end);
-        gl_Position=projectionMatrix*viewMatrix*vec4(cameraPosition+p+wind*end,1.);
-    }`,
-    fragmentShader:`varying float weight;void main(){gl_FragColor=vec4(.35,.52,.7,weight);
-    #include <colorspace_fragment>
-    }`
-}));
-rain.frustumCulled=false;scene.add(rain);
 function renderCity(dt){
+    forecast(dt);
     if(quality===0 && dt>0){
         frameSum+=Math.min(.1,dt);frameCount++;
         if(frameCount>=72){
@@ -122,14 +132,13 @@ function renderCity(dt){
         }
     }
     wetUniforms.clock.value=time;
-    rain.material.uniforms.wind.value.set(1-speed*Math.sin(yaw),-23-motion.vertical,speed*Math.cos(yaw)).multiplyScalar(.018);
-    if(observing)rain.material.uniforms.wind.value.set(.018,-.414,0);
-    rainGeo.setDrawRange(0,[1800,680,3000,3000][quality]);
+    updateRain();
     wetUniforms.reflecting.value=quality>=2;
     if(quality===3)sunlightPass();
     if(quality>=2)drawReflection();
     renderer.setRenderTarget(quality===1?null:colorFrame);
     renderer.render(scene,camera);
+    if(quality===3)scatter();
     if(quality!==1){
         drawPass(extract,colorFrame,softA,1/colorFrame.width,1/colorFrame.height);
         drawPass(blur,softA,softB,1/softA.width,0);

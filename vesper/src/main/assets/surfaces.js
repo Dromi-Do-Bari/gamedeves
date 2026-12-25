@@ -1,7 +1,7 @@
 // The high preset streams one local material at a time. Two GPU arrays hold
 // colour + roughness and tangent-space normals for all five materials.
 const surfaces=['asphalt_02','concrete_panels','concrete_pavement_02','metal_plate_02','exterior_wall_cladding_02'];
-const surfaceUniforms={
+const surfaceUniforms={...climate,...artwork,
     detail:{value:false},texReady:{value:false},albedo:{value:null},bumps:{value:null},
     sunDepth:{value:null},sunVP:{value:new T.Matrix4()},lampOrigin:{value:new T.Vector3()},
     lampAxis:{value:new T.Vector3()}
@@ -84,7 +84,7 @@ const sunlightTarget=new T.WebGLRenderTarget(1536,1536,{
 const shadowOnly=new T.MeshDepthMaterial({side:T.DoubleSide});
 const lastLight=new T.Vector3(Infinity,Infinity,Infinity);
 let shadowDirty=true;
-const sunAxis=new T.Vector3(.24,.18,-1).normalize();
+const sunAxis=climate.solar.value;
 function sunlightPass(){
     const u=surfaceUniforms;
     if(observing)u.lampOrigin.value.set(0,-10000,0);
@@ -130,7 +130,7 @@ vec3 localLight(vec3 p,vec3 norm){
     float lane=clamp(floor(street.y/16.+.5),-2.,2.);
     vec2 off=vec2(38.*sign(street.x),lane*16.)-street;
     vec3 pole=vec3(along?off.x:off.y,16.3-p.y,along?off.y:off.x);
-    vec3 glow=mix(vec3(.20,.75,.98),vec3(1.,.51,.21),step(.5,mod(lane,2.)));
+    vec3 glow=mix(vec3(.37,.69,.97),vec3(1.,.60,.31),step(.5,mod(lane,2.)));
     float lamp=1./(1.+.085*dot(pole,pole));
     return c+glow*lamp*(.22+.78*max(0.,dot(norm,normalize(pole))));
 }
@@ -168,14 +168,14 @@ vec3 shadeSurface(vec3 c,vec3 p,vec3 n,vec3 view,float style,float dist,vec3 siz
         if(style<.5)c*=.9+.2*base;
         else c=c*(.48+.85*base)+base*vec3(.055,.078,.115);
     }
-    vec3 sunDir=normalize(vec3(.24,.18,-1.));
+    vec3 sunDir=solar;
     float facing=max(0.,dot(N,sunDir));
-    float direct=lightAt(p+n*.24);
+    float direct=lightAt(p+n*.24)*sunlightPower();
     vec3 spec=reflect(view,N);
     float power=mix(13.,125.,gloss);
     float shine=pow(max(0.,dot(spec,sunDir)),power);
-    vec3 lit=c*(.79+.24*direct)+vec3(1.,.54,.26)*direct*(.20*facing+shine*(.4+gloss));
-    lit+=localLight(p,N)*(.35+gloss*.48);
+    vec3 lit=c*(.65+.15*daylight+.24*direct)+vec3(1.,.57,.31)*direct*(.29*facing+shine*(.55+gloss));
+    if(dist<130.)lit+=localLight(p,N)*(.29+gloss*.52);
     lit+=vec3(.11,.18,.27)*gloss*pow(1.-abs(dot(N,view)),3.);
     if(layer==0. && n.y>.5 && dist<180.){
         vec2 crossway=mod(p.xz+50.,100.)-50.;

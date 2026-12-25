@@ -27,6 +27,8 @@ function safe(x,y,z){
     const dx=Math.abs(x-b.x), dz=Math.abs(z-b.z);
     if(bridge(Math.floor(x/100),Math.round(z/100)) && Math.abs(z-Math.round(z/100)*100)<46 && Math.abs(y-46)<5 && dx<9) return false;
     if(y<19 && dx<42 && dz<42) return false;
+    // Allow the aircraft's underside and side pods to clear the ventilation deck.
+    if(y<21 && dx<33 && dz<33 && (dx>22 || dz>22))return false;
     if(y<b.h+6 && dx<b.w/2+5 && dz<b.d/2+5) return false;
     return b.port || !(y<b.h+31 && dx<10 && dz<10);
 }
@@ -37,21 +39,6 @@ function box(x,y,z,w,h,d,color,style=1){
     towers.setMatrixAt(i,matrix);
     params.setXYZW(i,(color>>16)/255,((color>>8)&255)/255,(color&255)/255,style);
 }
-const ads=[];
-const words=['夜市','NOVA','港湾','ECHO','電光','KAI','月光','LUX'];
-const posters=words.map((word,i)=>{
-    const canvas=document.createElement('canvas');
-    canvas.width=256; canvas.height=128;
-    const g=canvas.getContext('2d');
-    g.fillStyle=['#e82c78','#00c9cb','#6634d0'][i%3];g.fillRect(0,0,256,128);
-    g.strokeStyle='white';g.lineWidth=3;g.strokeRect(7,7,242,114);
-    g.fillStyle='white';g.textAlign='center';g.font='900 72px sans-serif';g.fillText(word,128,82,220);
-    g.font='bold 15px monospace';g.fillText('V E S P E R   /   0'+i,128,108);
-    const map=new T.CanvasTexture(canvas);map.colorSpace=T.SRGBColorSpace;
-    return new T.MeshBasicMaterial({map,side:T.FrontSide});
-});
-const plane=new T.PlaneGeometry(30,15);
-
 // Keep each tower in its own tile. Only the entering street is built when crossing a block.
 const tiles=new Map();
 const offsets=[];
@@ -61,10 +48,11 @@ let citySeed;
 const streetLights=[];
 function generate(cx,cz){
     shadowDirty=true;
+    placeVents(cx,cz);
     if(seed!==citySeed){tiles.clear();citySeed=seed}
     for(const [key,t] of tiles)if(Math.abs(t.i-cx)>7||Math.abs(t.j-cz)>7)tiles.delete(key);
     streetLights.length=0;
-    let count=0,adCount=0;
+    let count=0;
     for(const [dx,dz] of offsets){
         if(quality===1 && (Math.abs(dx)>5 || Math.abs(dz)>5))continue;
         const i=cx+dx,j=cz+dz;
@@ -74,28 +62,20 @@ function generate(cx,cz){
             const start=count;
             towers.count=count;
             const tileData=buildTile(i,j);
-            count=towers.count;
+            const end=towers.count;
             tile={i,j,...tileData,
-                matrices:towers.instanceMatrix.array.slice(start*16,count*16),
-                colors:params.array.slice(start*4,count*4)};
+                matrices:towers.instanceMatrix.array.slice(start*16,end*16),
+                colors:params.array.slice(start*4,end*4)};
             tiles.set(key,tile);
-        }else{
-            towers.instanceMatrix.array.set(tile.matrices,count*16);
-            params.array.set(tile.colors,count*4);
-            count+=tile.colors.length/4;
         }
+        // Fine structure is cached with the block and uploaded only near the camera.
+        const near=dx*dx+dz*dz<=[10,4,16,24][quality];
+        const n=near?tile.colors.length/4:tile.shell;
+        towers.instanceMatrix.array.set(tile.matrices.subarray(0,n*16),count*16);
+        params.array.set(tile.colors.subarray(0,n*4),count*4);
+        count+=n;
         if(tile.light)streetLights.push(...tile.light);
-        if(tile.ad && dx*dx+dz*dz<=16){
-            if(!ads[adCount]){
-                const mesh=new T.Mesh(plane,posters[0]);
-                ads.push(mesh);scene.add(mesh);
-            }
-            const ad=ads[adCount++],{x,y,z,angle,index}=tile.ad;
-            ad.visible=true;ad.material=posters[index];
-            ad.position.set(x,y,z);ad.rotation.y=angle;
-        }
     }
-    for(let i=adCount;i<ads.length;i++)ads[i].visible=false;
     towers.count=count;
     // The sea is drawn last so hidden water never needs reflection shading.
     box(cx*100,0,cz*100,2000,1,2000,0,2);
@@ -105,17 +85,17 @@ function generate(cx,cz){
     towers.instanceMatrix.needsUpdate=params.needsUpdate=true;
 }
 function buildTile(i,j){
-    const data={};
+    const data={},start=towers.count;
     const {x,z,type,w,d,h,water,port}=block(i,j), col=palette[type];
     const rand=k=>hash(i,j,k);
     // Suspended road deck and luminous lane markers.
     box(x,4,z-50,100,2,13,0x13182c);
     box(x-50,4,z,13,2,100,0x13182c);
     for(const sign of [-1,1]){
-        box(x,5,z-50+sign*6,99,.35,.4,col);
-        box(x-50+sign*6,5,z,.4,.35,99,col);
+        box(x,5,z-50+sign*6,86,.14,.18,col);
+        box(x-50+sign*6,5,z,.18,.14,86,col);
     }
-    if(water)return data;
+    if(water){data.shell=towers.count-start;return data}
     if(bridge(i,j)){
         box(x,46,z-50,10,5,90,0x151938);
         for(const side of [-1,1])box(x+side*5,46,z-50,.4,1.3,88,col);
@@ -127,7 +107,7 @@ function buildTile(i,j){
         }
     }
     box(x,6,z,78,12,78,0x151830);
-    box(x,11,z,79,.6,79,col);
+    box(x,11,z,78.5,.15,78.5,col);
     // A continuous shopping gallery leaves room for both pedestrian lanes.
     box(x,14.28,z,66.8,4.56,66.8,col,3);
     box(x,16.7,z,68,.32,68,0x243147);
@@ -169,7 +149,62 @@ function buildTile(i,j){
         const y=h*.58,az=z+side*(d*.5+.8);
         box(x,y,az,31,16,1,0x091323);
         box(x,y-8,az,31,.32,1.25,col);
-        data.ad={x,y,z:az+side*.56,angle:side===1?0:Math.PI,index:Math.floor(rand(9)*words.length)};
+        box(x,y,az+side*.53,30,15,.04,0,4+Math.floor(rand(9)*4));
+    }
+    data.shell=towers.count-start;
+    // Near field: recessed storefronts, street canopies and a segmented service level.
+    box(x,15.46,z,68,.10,68,0x151b27);
+    for(const dir of [-1,1]){
+        for(let l=-1;l<=1;l++){
+            box(x+dir*33.54,14.22,z+l*16.7,.32,4.45,.29,0x172134);
+            box(x+l*16.7,14.22,z+dir*33.54,.29,4.45,.32,0x172134);
+        }
+        box(x+dir*37.8,12.016,z,.13,.024,76,0xa48b45);
+        box(x,12.016,z+dir*37.8,76,.024,.13,0xa48b45);
+        if(h>42){
+            const r=rand(63+dir);
+            const mill=Math.max(22,h*(.37+.18*r));
+            const left=x+dir*(w*.5+.64);
+            // Projecting service trunks, air handlers and the rails of the window lift.
+            box(left,mill*.5+9,z-2,1.65,mill-17,5.4,0x515561);
+            box(left+dir*.87,mill*.5+9,z-.1,.28,mill-16,.34,0x606a71);
+            box(left+dir*.87,mill*.5+9,z-3,.28,mill-16,.34,0x666671);
+            for(let k=0;k<3;k++){
+                const y=20+k*(mill-20)*.4;
+                box(left+dir*.98,y,z-2,.35,.22,6,0x223447);
+            }
+            const face=z+dir*(d*.5+.5);
+            box(x-w*.29,mill*.5+9,face,3.8,mill-17,1.35,0x495366);
+            box(x-w*.29-.64,mill*.5+9,face+dir*.76,.45,mill-18,.33,0x76513b);
+            box(x-w*.29+.89,mill*.5+9,face+dir*.76,.19,mill-18,.33,col);
+            box(x+w*.16,19,face,10,3.6,1.4,0x3f515e);
+        }
+        const ventX=x+27.4*dir,ventZ=z+22*dir;
+        box(ventX,17.92,ventZ,3.8,2.25,4.2,0x354854);
+        box(ventX,19,ventZ,4,.13,4.3,0x546474);
+        box(ventX,17.32,z,1.14,.86,44,0x354756);
+        box(ventX+dir*.91,17.07,z,.29,.34,43,0x886553);
+        box(x,17.28,z+dir*27.4,48,.85,1.16,0x465262);
+        if(!port && h>82){
+            // A stepped crown and rigging stay within the mast clearance.
+            const mast=11+rand(5)*17;
+            const y=h+mast*.24;
+            box(x+dir*3,y,z,1.48,mast*.5,4,0x435771);
+            box(x+dir*3.76,y,z,.17,mast*.5,1,col);
+            if(dir>0)box(x,h+mast*.51,z,8,.45,3.4,0x667380);
+            box(x+dir*3,h+mast*.61,z,1.55,1.55,1.55,0x637787);
+        }
+        // Overhead guide lights and mechanical access at street intersections.
+        for(let l=-1;l<=1;l++){
+            box(x+dir*39.12,8,z+24*l,.44,5.5,2,0x424654);
+            box(x+24*l,8,z+dir*39.12,2,5.5,.44,0x424654);
+        }
+    }
+    if(h>72 && !port){
+        for(const dir of [-1,1])for(let i=0;i<3;i++){
+            box(x+dir*8,h+1.5,z+i*5-7,4.3,2.1,3.8,0x455362);
+            box(x+dir*8,h+2.6,z+i*5-7,3.5,.32,3.2,0x1f2737);
+        }
     }
     return data;
 }
