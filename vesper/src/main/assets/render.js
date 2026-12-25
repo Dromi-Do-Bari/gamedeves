@@ -102,7 +102,7 @@ $('quality').onclick=()=>{
     sizeTargets();
 };
 const reflectedCamera=new T.PerspectiveCamera();
-const refDir=new T.Vector3();
+const refDir=new T.Vector3(),planeTop=new T.Vector3(),planeNormal=new T.Vector3();
 function drawReflection(){
     const cam=reflectedCamera;
     cam.projectionMatrix.copy(camera.projectionMatrix);
@@ -112,9 +112,18 @@ function drawReflection(){
     const edge=Math.min(Math.abs(x-100*Math.round(x/100)),Math.abs(z-100*Math.round(z/100)));
     const road=quality===3?clamp((16-edge)/9,0,1)*clamp((60-y)/32,0,1):0;
     wetUniforms.mirrorLevel.value=.5+road*4.5;
-    cam.position.copy(camera.position);cam.position.y=2*wetUniforms.mirrorLevel.value-y;
-    cam.up.set(0,1,0).applyQuaternion(camera.quaternion);cam.up.y*=-1;
-    camera.getWorldDirection(refDir);refDir.y*=-1;
+    // Reuse the water pass for the sloped wet deck under the racers.
+    // Reflect position, view and up across the same world-space plane.
+    const u=wetUniforms;
+    if(u.hallMirror.value){
+        planeNormal.copy(u.hallNormal.value);
+        planeTop.copy(u.hallCenter.value).addScaledVector(planeNormal,-5.295);
+    }else{
+        planeNormal.set(0,1,0);planeTop.set(0,u.mirrorLevel.value,0);
+    }
+    cam.position.copy(camera.position).sub(planeTop).reflect(planeNormal).add(planeTop);
+    cam.up.set(0,1,0).applyQuaternion(camera.quaternion).reflect(planeNormal);
+    camera.getWorldDirection(refDir).reflect(planeNormal);
     cam.lookAt(refDir.add(cam.position));cam.updateMatrixWorld();
     wetUniforms.mirrorVP.value.multiplyMatrices(cam.projectionMatrix,cam.matrixWorldInverse);
     wetUniforms.mirror.value=null;
@@ -141,7 +150,8 @@ function renderCity(dt){
     }
     wetUniforms.clock.value=time;
     updateRain();
-    wetUniforms.reflecting.value=quality>=2;
+    wetUniforms.hallMirror.value=quality===3 && wetUniforms.hallWeight.value>0;
+    wetUniforms.reflecting.value=quality>=2 && !wetUniforms.hallMirror.value;
     if(quality===3)sunlightPass();
     if(quality>=2)drawReflection();
     renderer.setRenderTarget(quality===1?null:colorFrame);

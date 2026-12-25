@@ -52,10 +52,10 @@ function mixDrive(){
 }
 function raceSound(type){
     if(!driveAudio || !enabled)return;
-    const fx={boost:[null,2200,240,.49,.21],hit:[null,580,80,.23,.49],gate:['sine',580,1170,.16,.13],
+    const fx={wreck:[null,4400,53,1.42,.88],pass:[null,270,1620,.53,.18],boost:[null,2200,240,.49,.21],hit:[null,580,80,.23,.49],gate:['sine',580,1170,.16,.13],
         go:['triangle',245,750,.29,.15],caught:['triangle',280,53,.81,.2],finish:['sine',280,920,.47,.12],alert:['sine',456,816,.3,.11]};
     const [wave,start,end,len,volume]=fx[type],a=driveAudio.source(wave),now=driveAudio.ctx.currentTime;
     a.freq.setValueAtTime(start,now);a.freq.exponentialRampToValueAtTime(end,now+len);
-    a.gain.linearRampToValueAtTime(volume,now+.009);a.gain.exponentialRampToValueAtTime(.0001,now+len);
+    a.gain.setValueAtTime(0,now);a.gain.linearRampToValueAtTime(volume,now+.009);a.gain.exponentialRampToValueAtTime(.0001,now+len);
     a.osc.stop(now+len);
 }

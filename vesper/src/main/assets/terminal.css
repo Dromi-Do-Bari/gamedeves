@@ -70,8 +70,8 @@ body.in-panel header,body.in-panel footer,body.in-panel #zone,body.in-panel #hud
 }
 #film,#skip,#startTip,#nitro,#result{position:absolute}
 #film{display:none;pointer-events:none;inset:0;border-block:8vh solid #03040a;text-shadow:0 2px 6px black}
-body:is([data-phase=intro],[data-phase=outro]) #film{display:block}
-body:is([data-phase=intro],[data-phase=outro],[data-phase=result]) :is(header,footer,#hud,#notice,#zone){display:none}
+body:is([data-phase=intro],[data-phase=outro],[data-phase=wreck]) #film{display:block}
+body:is([data-phase=intro],[data-phase=outro],[data-phase=wreck],[data-phase=result]) :is(header,footer,#hud,#notice,#zone){display:none}
 #titles{position:absolute;left:6%;bottom:18%;font-size:clamp(16px,3vw,42px);border-left:4px solid #6affdb;padding-left:.7em}
 #titles small{font-size:.52em;letter-spacing:3px}
 #caption{position:absolute;text-align:center;bottom:4%;left:18%;right:18%;font-size:1.04em}
@@ -115,3 +115,9 @@ body.paused:not(.observing) :is(header,footer,#hud,#zone){visibility:hidden}
     #result button{margin:2px}
     #nitro{font-size:.91em;width:max(97px,32vmin)}
 }
+#cutSkip{position:absolute;left:4%;bottom:8%;background:#03091bce;border-color:#ffc962;color:#ffdc91;font-size:.86em;padding:8px 11px}
+.stunt:not(.paused)::after{content:"";position:absolute;inset:0;pointer-events:none;border-block:3.3vh solid #03040a}
+.paused #cutSkip{display:none}
+@media(max-height:350px){#menu{gap:4px}#menu button{padding:7px;font-size:10px}}
+.racing #notice{left:4%;top:33%;transform:none;font-size:.92em;padding:6px 9px}
+.stunt #notice{display:none}

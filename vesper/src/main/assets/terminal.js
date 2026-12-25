@@ -27,7 +27,7 @@ function action(html,style,fn){
     return button;
 }
 function showGarage(){
-    const locked=run && ['countdown','run','outro'].includes(run.phase);
+    const locked=run && ['countdown','run','outro','wreck'].includes(run.phase);
     $('mapCaption').innerHTML='Vesper S–01<strong>Победы　'+career.wins+'</strong>Финиши　'+career.finishes;
     for(const item of equipment){
         const level=career[item.key],price=prices[level];
@@ -65,6 +65,11 @@ function drawChart(){
     const p=new T.Vector3();
     for(let d=0;d<=t.length;d+=8){t.sample(d,0,0,p);c.lineTo(x(p.x),z(p.z))}
     c.strokeStyle='#7dffef';c.lineWidth=3;c.shadowBlur=10;c.shadowColor='#12afa5';c.stroke();c.shadowBlur=0;
+    c.strokeStyle='#ffae48';c.lineWidth=2;
+    for(const hall of t.halls){
+        t.sample(hall.d,0,0,p);
+        c.strokeRect(x(p.x)-4,z(p.z)-4,8,8);
+    }
     for(const gate of t.gates){
         t.sample(gate.d,0,0,p);
         c.fillStyle=gate.hazard?'#ff466e':'white';c.fillRect(x(p.x)-2,z(p.z)-2,4,4);
@@ -122,11 +127,17 @@ function showResult(){
     $('flag').textContent=r.track.name.toUpperCase()+'     /     '+Math.round(r.finalD)+' М';
     $('outcome').textContent=r.caught?'Патруль настиг тебя':placeNames[r.place-1];
     $('split').textContent=r.caught?'Уходи от захвата на нитро.':raceTime(r.clock)+'   ·   '+(r.record?'Личный рекорд':'Лучшее  '+raceTime(r.best));
-    $('prize').textContent='+'+r.paid+' кр.    /    Баланс  '+career.credits+' кр.';
+    $('prize').textContent='+'+r.paid+' кр.    /    Баланс  '+career.credits+' кр.'+
+        (r.wrecks?'    /    Аварии  '+r.wrecks:'');
 }
 function displayRace(w,h){
     const r=run;
     if(cinemaActive()){
+        if(r.phase==='wreck'){
+            $('titles').hidden=true;
+            $('caption').textContent=r.shot>.98?'Разрушение корпуса     /     +1,65 с':'';
+            return;
+        }
         const intro=r.phase==='intro';
         $('titles').hidden=!intro || r.shot>1.85;
         $('caption').textContent=intro?(r.shot<1.85?'':r.track.radio[r.shot<3.65?0:r.shot<5.12?1:2]):
@@ -164,9 +175,15 @@ function displayRace(w,h){
             g.fillStyle='#ff5379';g.fillRect(x,y+5,length*r.locks,3);
         }
         let cue='';
-        if(r.alert>0)cue='ПАТРУЛЬ НА ХВОСТЕ';
+        const entry=r.track.halls[r.hall];
+        if(entry && entry.front-r.d<155 && !r.entered){
+            const danger=Math.abs(r.side)>clearSide || Math.abs(r.up)>clearUp;
+            cue=(danger?'К ЦЕНТРУ!':'ПРОЛЁТ')+'   '+Math.ceil(entry.front-r.d)+' М';
+            if(danger)g.shadowColor='#ff341b';
+        }else if(r.raid && !r.raid.retreat)cue='ТАРАН   ·   ЖМИ НИТРО';
+        else if(r.alert>0)cue='ПАТРУЛЬ НА ХВОСТЕ';
         else if(dist<145 && dist>0)cue=(c.sign>0?'ВПРАВО  →':'←  ВЛЕВО')+'   '+Math.ceil(dist)+' М';
-        else if(gate && gate.hazard && gate.d-r.d<155)cue='ЗАСЛОН   ↑   '+Math.ceil(gate.d-r.d)+' М';
+        else if(!r.cut && gate && gate.hazard && gate.d-r.d<155)cue='ЗАСЛОН   ↑   '+Math.ceil(gate.d-r.d)+' М';
         else if(r.draft)cue='В ПОТОКЕ   +12% / С';
         if(cue){
             g.textAlign='center';g.font='800 '+clamp(h*.034,11,19)+'px system-ui';

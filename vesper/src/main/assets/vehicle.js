@@ -120,7 +120,8 @@ function buildCar(){
             gl_Position=projectionMatrix*viewMatrix*vec4(p,1.);
         }`,
         fragmentShader:atmosphere+lightingGLSL+`
-        uniform float braking,power;uniform vec3 livery;
+        uniform float braking,power;uniform vec3 livery,hallTint,hallAxis,hallCenter,impactOrigin;
+        uniform float hallWeight,blast;
         varying vec3 color0,p,n,body;varying float mode;
         void main(){
             vec3 normal=normalize(n)*(gl_FrontFacing?1.:-1.);
@@ -156,6 +157,22 @@ function buildCar(){
                 float seal=smoothstep(.88,.97,abs(body.x)-.1*(-body.z-1.));
                 c=mix(c*.58+env*(.2+.22*rim),vec3(.025,.037,.058),seal);
             }
+            // Rough clear coat with a second, sharp specular lobe.
+            vec3 halfRay=normalize(solar-view);
+            float spec=pow(max(0.,dot(normal,halfRay)),mix(112.,310.,wet));
+            c+=vec3(1.,.73,.45)*spec*sun*(.14+.52*rainfall);
+            if(hallWeight>0.){
+                vec3 across=vec3(-hallAxis.z,0.,hallAxis.x);
+                float longitudinal=dot(p-hallCenter,hallAxis);
+                float lamp=abs(mod(longitudinal+3.,6.)-3.);
+                float bands=abs(mod(longitudinal+dot(r,hallAxis)*6.+3.,6.)-3.);
+                float gloss=exp(-bands*5.)*max(0.,r.y+.15);
+                float streak=pow(max(0.,abs(dot(r,across))),9.);
+                vec3 bounce=vec3(.09,.54,.73)*(.21+streak*.67);
+                bounce+=hallTint*((.25+normal.y*.17)*exp(-lamp*.97)+gloss*.93);
+                c=mix(c,c*.48+bounce,hallWeight);
+            }
+            c+=vec3(1.,.36,.08)*blast/(1.+.14*dot(p-impactOrigin,p-impactOrigin));
             c+=patrolFlash(p,normal);
             if(mode>1.5)c=color0*(mode<2.5?1.2:mode<3.5?.92+.72*braking:.84+.66*power);
             // Segmented radial heat exchanger, a bright rim and a dark turbine hub.

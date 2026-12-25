@@ -102,7 +102,8 @@ $('next').onclick=()=>{
 window.onblur=release;
 // Android Back exits only when a second press is made on the pause menu.
 window.vesperBack=()=>{
-    if(!terminal.hidden)closeTerminal();
+    if(!paused && run?.cut)stopCut(run);
+    else if(!terminal.hidden)closeTerminal();
     else if(observing)resumeFlight();
     else if(paused)return false;
     else if(cinemaActive())skipScene();
@@ -112,6 +113,7 @@ window.vesperBack=()=>{
 document.addEventListener('visibilitychange',()=>{if(document.hidden)suspendFlight()});
 window.onkeydown=e=>{
     if(e.code==='Escape' && !e.repeat){
+        if(!paused && run?.cut){stopCut(run);return}
         if(!paused && cinemaActive()){skipScene();return}
         if(!terminal.hidden)closeTerminal();
         else paused?resumeFlight():suspendFlight();

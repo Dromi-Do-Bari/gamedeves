@@ -92,8 +92,9 @@ function raceTime(seconds){
     return Math.floor(centis/6000)+':'+(centis%6000/100).toFixed(2).padStart(5,'0');
 }
 let run=null,lookBack=false;
-const cinemaActive=()=>run && (run.phase==='intro' || run.phase==='outro');
+const cinemaActive=()=>run && (run.phase==='intro' || run.phase==='outro' || run.phase==='wreck');
 function racePhase(phase){
+    stopCut(run);
     run.phase=phase;run.shot=0;lastHud=-1;
     if(phase==='ready'||phase==='run')$('notice').hidden=true;
     document.body.dataset.phase=phase;
@@ -118,8 +119,9 @@ function beginRace(index=career.selected,fast=false){
     stopMotion();cell='';followSnap=true;release();
     run={track,home,clock:0,d:0,side:0,up:0,place:4,charge:56,boost:0,
         next:0,locks:0,gap:33,hit:0,draft:false,bonus:0,clean:true,alert:0,active:false,
-        opponents:[-5.3,1.3,5.5].map((side,i)=>({side,d:[6,14,24][i],v:0,up:0})),
-        laneSpeed:0,upSpeed:0};
+        opponents:[-5.3,1.3,5.5].map((side,i)=>({side,d:[6,14,24][i],v:0,up:0,kickX:0,kickY:0})),
+        laneSpeed:0,upSpeed:0,twist:0,contact:0,hall:0,entered:false,cut:null,
+        nextRaid:5.25,raid:null,wreck:null,wrecks:0,restart:0};
     racePhase(fast?'ready':'intro');
     if(!fast)run.d=-88;
     updateGrid();
@@ -129,14 +131,14 @@ function beginRace(index=career.selected,fast=false){
     $('notice').hidden=$('result').hidden=true;
     $('dispatch').textContent='ТРАССЫ';
     $('district').textContent=track.name.toUpperCase();
-    $('guidance').textContent='Руль меняет полосу и высоту. Бирюзовые ворота заряжают нитро. Обходите красные заслоны и уходите от захвата патруля.';
+    $('guidance').textContent='Цельтесь в центр пролёта. Красные заслоны обходите сверху или сбоку. Бирюзовые ворота заряжают нитро. Ускоряйтесь, чтобы сорвать таран.';
     resumeFlight();
 }
 function freeFlight(){
     if(!run){resumeFlight();return}
     const h=run.home;
     pos.copy(h.pos);goal.copy(h.goal);({yaw,pitch,count}=h);
-    run=null;release();stopMotion();followSnap=true;cell='';lastHud=-1;
+    stopCut(run);clearHangar();run=null;release();stopMotion();followSnap=true;cell='';lastHud=-1;
     eventScene.visible=false;surfaceUniforms.sirenTint.value.setScalar(0);
     document.body.classList.remove('racing');delete document.body.dataset.phase;
     for(const id of ['result','skip','backView','nitro','startTip','notice'])$(id).hidden=true;
@@ -150,6 +152,7 @@ function skipScene(){
     if(!run || paused)return;
     if(run.phase==='intro'){racePhase('ready');run.d=0;updateGrid()}
     else if(run.phase==='outro')racePhase('result');
+    else if(run.phase==='wreck')recover(run);
 }
 function updateGrid(){
     const r=run;
@@ -167,6 +170,7 @@ function useBoost(){
 function raceResult(caught){
     const r=run;
     if(r.phase!=='run')return;
+    r.raid=null;
     r.caught=caught;r.finalSpeed=speed;
     if(!caught)r.d=r.track.length;
     r.finalD=r.d;r.paid=0;r.record=false;
@@ -195,6 +199,10 @@ function pilotRace(dt){
     if(!dt || r.phase==='result')return;
     r.shot+=dt;
     const gas=pedals.has('gas')||keys.KeyW;
+    if(r.phase==='wreck'){
+        if(r.shot>=2.95)recover(r);
+        return;
+    }
     if(r.phase==='intro'){
         const t=Math.min(1,r.shot/7);
         r.d=-88*(1-t)*(1-t);speed=25*(1-t);
@@ -222,6 +230,10 @@ function pilotRace(dt){
         if(r.shot>=2.1){racePhase('run');raceSound('go')}
         return;
     }
+    const previous={x:r.side,y:r.up,d:r.d};
+    r.twist*=Math.exp(-dt*5.8);
+    r.contact=Math.max(0,r.contact-dt);
+    r.restart=Math.max(0,r.restart-dt);
     const steer=clamp(turn+!!keys.KeyD-!!keys.KeyA,-1,1);
     const climb=clamp(lift+!!keys.KeyE-!!keys.KeyQ,-1,1);
     const brake=pedals.has('brake')||keys.KeyS;
@@ -230,24 +242,21 @@ function pilotRace(dt){
     const limit=74+career.motor*2+(r.boost>0?34:0);
     const before=speed;
     if(brake)speed=Math.max(0,speed-(92+career.brakes*15)*dt);
-    else if(gas || r.boost>0)speed=speed>limit?Math.max(limit,speed-23*dt):Math.min(limit,speed+dt*(r.boost>0?58:37));
+    else if(gas || r.boost>0 || r.restart>0)speed=speed>limit?Math.max(limit,speed-23*dt):Math.min(limit,speed+dt*(r.boost>0?58:37));
     else speed=Math.max(0,speed-dt*(11+.002*speed*speed));
     const corner=nextCorner(r.track,r.d),remaining=corner?corner.d-r.d:Infinity;
     const bend=corner?corner.sign*Math.max(0,1-Math.abs(remaining)/41):0;
     const slip=Math.max(0,speed-43)*.45;
     r.laneSpeed=damp(r.laneSpeed,steer*15-bend*slip,8,dt);
     r.upSpeed=damp(r.upSpeed,climb*(10+2*career.vertical),9,dt);
-    r.side+=dt*r.laneSpeed;r.up=clamp(r.up+dt*r.upSpeed,-4.45,4.45);
-    if(Math.abs(r.side)>7.1){
-        if(Math.abs(r.laneSpeed)>5)impact(r,.1,.79);
-        r.side=Math.sign(r.side)*6.95;r.laneSpeed*=-.28;
-    }
+    r.side+=dt*r.laneSpeed;r.up+=dt*r.upSpeed;
     motion.bank=damp(motion.bank,-steer*.36-bend*.52,8,dt);
     motion.nose=damp(motion.nose,r.upSpeed*.011-clamp((speed-before)/dt*.0014,-.115,.115),8,dt);
     motion.thrust=damp(motion.thrust,r.boost>0?1.55:gas?.88:.04,12,dt);
     motion.hit=r.hit;
     r.d+=speed*dt;
-    r.track.sample(r.d,r.side,r.up,pos);yaw=pos.heading;
+    crossHall(r,previous);
+    if(r.wreck)return;
     const gate=r.track.gates[r.next];
     if(gate && r.d>=gate.d){
         r.next++;
@@ -267,19 +276,18 @@ function pilotRace(dt){
             c?cornerLimit(c.d-bot.d)+i*3.4:95);
         bot.v+=clamp(desired-bot.v,-69*dt,(29+i*2.7)*dt);
         bot.d+=bot.v*dt;
-        bot.side=damp(bot.side,[-5,0,5][i]+Math.sin(.97*r.clock+i)*1.08,3,dt);
+        const side=[-5,0,5][i]+Math.sin(.97*r.clock+i)*1.08;
         // The middle pilot vaults low barriers. The flankers stay in their lanes.
         const wall=i===1 && r.track.gates.find(g=>g.hazard && g.d>bot.d-15);
         const rise=wall?clamp((92-wall.d+bot.d)/66,0,1):0;
-        bot.up=damp(bot.up,3.8*rise,5,dt);
+        positionRival(r,bot,side,3.8*rise,dt);
         const lead=bot.d-r.d;
         if(lead>0)r.place++;
         if(lead>6 && lead<32 && Math.abs(bot.side-r.side)<2.4 && Math.abs(r.up-bot.up)<2.3)r.draft=true;
-        if(Math.abs(lead)<5.4 && Math.abs(bot.side-r.side)<2.78 && Math.abs(r.up-bot.up)<1.56){
-            r.laneSpeed=(r.side>=bot.side?1:-1)*9;
-            if(!r.hit){r.hit=.45;speed*=.92;raceSound('hit')}
-        }
     }
+    if(r.active)patrolRaid(r,dt);
+    confine(r);
+    r.track.sample(r.d,r.side,r.up,pos);yaw=pos.heading;
     r.charge=clamp(r.charge+dt*((r.draft?12:0)+(speed>34?1.9:0)),0,100);
     if(r.clock>=5.2){
         if(!r.active){r.active=true;r.alert=2;raceSound('alert')}

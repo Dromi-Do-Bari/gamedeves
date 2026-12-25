@@ -57,6 +57,7 @@ h1,p{margin:0}p{line-height:1.8;color:#cedaf6}
 <button id="brake">ТОРМОЗ<span id="brakeLabel">ЗАДНИЙ ХОД</span></button><button id="gas">ГАЗ</button></div></footer>
 <div id="film"><div id="titles"><small id="slate"></small><b id="movieTitle"></b></div>
 <span id="caption"></span></div>
+<button id="cutSkip" hidden>Вернуть камеру</button>
 <button id="skip" hidden>Пропустить　›</button>
 <button id="nitro" hidden>НИТРО <span id="charge"></span></button>
 <div id="startTip" hidden><strong>Удерживай газ для старта</strong><small>СЛЕВА　↔ ПОЛОСА　↕ ВЫСОТА</small></div>
@@ -78,7 +79,7 @@ h1,p{margin:0}p{line-height:1.8;color:#cedaf6}
 <div id="streetTools"><button id="angle">Другой ракурс</button><button id="leaveStreet">К полёту</button></div>
 <div id="menu" hidden><h1>VESPER</h1><p id="status"></p>
 <p id="guidance"></p>
-<div><button id="view">Камера</button> <button id="quality">Графика</button> <button id="weather">Погода</button> <button id="sound">Звук</button> <button id="street">Улицы</button></div>
+<div><button id="view">Камера</button> <button id="quality">Графика</button> <button id="weather">Погода</button> <button id="stunts"></button> <button id="sound">Звук</button> <button id="street">Улицы</button></div>
 <div><button id="resume">Продолжить</button> <button id="again">Рестарт</button> <button id="free">Свободный полёт</button> <button id="desk">Трассы</button> <button id="race">Спринт</button> <button id="next">Новый город</button></div></div>
 <script>if (!document.createElement('canvas').getContext('webgl2')) {document.body.innerHTML="<p style=padding:10%>Для полёта нужен WebGL 2. Обновите Android System WebView и перезапустите игру.</p>";}</script><script src="three.min.js"></script><script src="world.js"></script><script src="weather.js"></script>
 <script src="art/arcade.js"></script>
@@ -86,5 +87,5 @@ h1,p{margin:0}p{line-height:1.8;color:#cedaf6}
 <script src="art/neon.js"></script>
 <script src="art/sunset.js"></script>
 <script src="art/river.js"></script>
-<script src="surfaces.js"></script><script src="materials.js"></script><script src="championship.js"></script><script src="dynamics.js"></script><script src="flight.js"></script><script src="terminal.js"></script><script src="vehicle.js"></script><script src="profiles.js"></script><script src="citizens.js"></script><script src="transit.js"></script><script src="streets.js"></script><script src="vents.js"></script><script src="downpour.js"></script><script src="drive-audio.js"></script><script src="director.js"></script><script src="render.js"></script>
+<script src="surfaces.js"></script><script src="materials.js"></script><script src="championship.js"></script><script src="dynamics.js"></script><script src="flight.js"></script><script src="terminal.js"></script><script src="vehicle.js"></script><script src="profiles.js"></script><script src="citizens.js"></script><script src="transit.js"></script><script src="streets.js"></script><script src="vents.js"></script><script src="downpour.js"></script><script src="drive-audio.js"></script><script src="pursuit.js"></script><script src="director.js"></script><script src="spire.js"></script><script src="wreck.js"></script><script src="render.js"></script>
 </html>

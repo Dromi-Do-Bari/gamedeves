@@ -72,8 +72,9 @@ function advance(seconds){
     while(remainder+1e-10>=tick && !paused){
         lastPose.copy(pos);lastYaw=yaw;
         remainder-=tick;
-        time+=tick;
+        const step=raceStep(tick);
+        time+=run?.wreck?step*.248:step;
         if(flight && running)elapsed+=tick;
-        move(tick);
+        move(step);
     }
 }
