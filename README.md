@@ -14,7 +14,7 @@
 
 Нужны Android 6.0+, OpenGL ES 3 и Android System WebView с WebGL 2. Сеть не требуется. В комплекте Three.js r169 под лицензией MIT.
 
-Для сборки с JDK 17 и Android SDK 35 выполните . Для проверки сцены на компьютере запустите  и откройте http://127.0.0.1:8765. Управление WASD, высота Q/E, пауза Esc.
+Для сборки с JDK 17 и Android SDK 35 выполните `./gradlew :vesper:assembleDebug`. Для проверки сцены на компьютере запустите `python3 -m http.server 8765 --directory vesper/src/main/assets --bind 127.0.0.1` и откройте http://127.0.0.1:8765. Управление WASD, высота Q/E, пауза Esc.
 
 ## Orbit Tap · 0.1.0
 
