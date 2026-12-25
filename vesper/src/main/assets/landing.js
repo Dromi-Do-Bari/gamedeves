@@ -50,25 +50,28 @@ function updateLanding(){
     beaconBeam.uniforms.tone.value.copy(beaconLight.color);
     beaconRings[1].position.y=2+Math.sin(time*3)*.65;
     beaconRings[2].position.y=5+Math.sin(time*3)*.65;
-    const advice=landingAdvice(pos,speed);
+    const advice=landingAdvice(pos,Math.hypot(speed,motion.lateral));
     $('land').hidden=advice===null;
     if(advice!==null)$('notice').hidden=true;
     $('land').disabled=!!advice || !!docking;
     $('land').textContent=docking?'Стыковка…':advice || 'ПОСАДКА';
 }
 function beginLanding(){
-    if(paused || docking || !deliveryActive() || landingAdvice(pos,speed)!=='')return;
-    release();speed=0;
-    docking={start:pos.clone(),progress:0,startPitch:pitch};
+    if(paused || docking || !deliveryActive() || landingAdvice(pos,Math.hypot(speed,motion.lateral))!=='')return;
+    release();stopMotion();
+    const dest=career.job.to;
+    const delta=career.job.loaded?0:Math.atan2(dest.x-waypoint.x,waypoint.z-dest.z)-yaw;
+    docking={start:pos.clone(),end:waypoint.clone(),progress:0,startPitch:pitch,
+        yaw,rotation:Math.atan2(Math.sin(delta),Math.cos(delta))};
     $('dispatch').disabled=true;
     $('notice').hidden=true;
 }
 $('land').onclick=beginLanding;
 function approach(dt){
-    const stop=currentStop();
     docking.progress=Math.min(1,docking.progress+dt/1.35);
     const t=docking.progress, ease=t*t*(3-2*t);
-    pos.lerpVectors(docking.start,waypoint,ease);
+    pos.lerpVectors(docking.start,docking.end,ease);
+    yaw=docking.yaw+docking.rotation*ease;
     pitch=docking.startPitch*(1-ease)-.105*ease-.45*Math.sin(Math.PI*t);
     if(t<1)return;
     docking=null;
@@ -77,7 +80,7 @@ function approach(dt){
     if(!career.job.loaded){
         career.job.loaded=true;
         const to=career.job.to;
-        yaw=Math.atan2(to.x-stop.x,stop.z-to.z);
+
         notify('Груз на борту · '+to.name);
     }else{
         const payment=settleOrder();

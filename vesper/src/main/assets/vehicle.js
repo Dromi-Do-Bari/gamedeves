@@ -1,0 +1,187 @@
+// The fuselage, air intakes, thrusters and lights share a single draw call.
+// +Z points toward the tail, the craft flies along -Z.
+function buildCar(){
+    const coords=[],colors=[],types=[];
+    const paint=0xd6e0e7, dark=0x101827, frame=0x3e495a, glass=0x051322;
+    const red=0xff132c, ice=0x43f5ff, amber=0xff7935;
+    function tri(a,b,c,tint,kind){
+        for(const v of [a,b,c]){
+            coords.push(...v);
+            colors.push((tint>>16)/255,(tint>>8&255)/255,(tint&255)/255);
+            types.push(kind);
+        }
+    }
+    function quad(a,b,c,d,tint,kind=0){
+        tri(a,b,c,tint,kind);tri(a,c,d,tint,kind);
+    }
+    // Rounded corners on each hand-authored cross section produce a tapered shell.
+    function loft(x,sections,tint,kind=0){
+        let first,prev;
+        for(const [z,w,b,t,cut] of sections){
+            const r=Math.min(cut,w*.8,(t-b)*.47);
+            const loop=[[-w+r,b],[w-r,b],[w,b+r],[w,t-r],[w-r,t],[-w+r,t],[-w,t-r],[-w,b+r]]
+                .map(([u,v])=>[x+u,v,z]);
+            if(!first)first=loop;
+            else for(let j=0;j<8;j++){
+                const k=(j+1)%8;
+                quad(prev[j],prev[k],loop[k],loop[j],tint,kind);
+            }
+            prev=loop;
+        }
+        for(let i=1;i<7;i++){
+            tri(first[0],first[i+1],first[i],tint,kind);
+            tri(prev[0],prev[i],prev[i+1],tint,kind);
+        }
+    }
+    function bar(x,y,z,w,h,d,tint,kind=0){
+        loft(x,[-1,1].map(s=>[z+s*d/2,w/2,y-h/2,y+h/2,.035]),tint,kind);
+    }
+    loft(0,[[-3.55,.93,-.33,.03,.13],[-2.2,1.52,-.53,.39,.2],[.55,1.6,-.61,.38,.28],[2.65,1.5,-.51,.32,.15],[3.1,1.23,-.33,.23,.12]],dark);
+    loft(0,[[-3.45,1.05,-.13,.14,.07],[-2.1,1.47,-.05,.47,.12],[.5,1.52,.06,.43,.14],[2.85,1.35,.04,.48,.12]],paint);
+    loft(0,[[-2.25,1.17,.38,.46,.04],[-.83,1.01,.36,1.08,.18],[.64,1.05,.4,1.05,.15],[2.21,1.18,.4,.48,.04]],glass,1);
+    loft(0,[[-.9,.87,1.01,1.08,.03],[-.48,.9,1.04,1.14,.04],[.61,.91,1,1.11,.04],[.83,.9,.95,1.04,.04]],paint);
+    for(const s of [-1,1]){
+        // Flared side pods, heat shields and segmented wing lights.
+        loft(s*1.52,[[-3.1,.16,-.16,.11,.08],[-1.85,.32,-.37,.43,.15],[.3,.24,-.39,.38,.08],[1.68,.46,-.52,.59,.19],[2.94,.39,-.32,.53,.15]],paint);
+        loft(s*1.56,[[.8,.22,-.54,-.22,.1],[2.03,.47,-.6,.02,.12],[3.15,.42,-.45,.23,.13]],dark);
+        loft(s*1.57,[[1.25,.25,.5,.61,.03],[2.1,.3,.49,.68,.06],[3.06,.22,.46,.72,.05]],frame);
+        for(let j=0;j<5;j++)bar(s*1.58,.65+j*.012,2.1+j*.16,.39,.04,.085,dark);
+        bar(s*1.92,-.06,2.15,.08,.08,1.65,ice,2);
+        bar(s*1.51,.52,-1.7,.48,.055,.12,ice,2);
+        bar(s*.92,.28,2.99,1.52,.35,.3,dark);
+        bar(s*.98,.33,3.151,1.33,.065,.04,red,3);
+        bar(s*1.18,.21,3.151,.92,.035,.04,red,3);
+        for(let j=0;j<3;j++)bar(s*(1.71+j*.075),.32,3.04,.04,.18,.09,amber,2);
+        bar(s*1.48,.42,2.53,.17,.46,.23,dark);
+        bar(s*1.7,.86,2.76,.075,.34,.83,dark);
+        bar(s*1.7,.86,3.186,.064,.24,.035,red,3);
+        bar(s*1.89,.33,-.57,.42,.13,.25,dark);
+        bar(s*1.95,.36,-.43,.22,.06,.025,glass,1);
+        // Concentric ceramic exhaust nozzles.
+        function band(z,r){
+            return Array.from({length:20},(_,i)=>[s*1.54+Math.cos(i*Math.PI/10)*r,-.15+Math.sin(i*Math.PI/10)*r,z]);
+        }
+        const disks=[[3,.36],[3.24,.34],[3.29,.29],[3.27,.23],[3.21,.2],[3.16,0]].map(v=>band(...v));
+        for(let k=0;k<5;k++)for(let i=0;i<20;i++){
+            const a=disks[k],b=disks[k+1],j=(i+1)%20;
+            quad(a[i],a[j],b[j],b[i],[frame,0x8094ac,dark,ice,0x4bddff][k],k>=3?4:0);
+        }
+    }
+    bar(0,.77,2.74,3.4,.085,.38,dark);
+    bar(0,.793,2.93,3.32,.03,.035,paint);
+    bar(0,.31,3.167,.75,.048,.03,red,3);
+    bar(0,.055,3.137,.74,.27,.12,0x0d1523);
+    bar(0,.057,3.202,.52,.155,.016,0xffbc49);
+    for(let i=-3;i<=3;i++)bar(i*.058,.049,3.219,.028,.09,.015,dark);
+    for(let i=-5;i<=5;i++)bar(i*.19,-.36,3.038,.052,.23,.31,frame);
+    for(let i=0;i<5;i++)bar(0,.58+i*.09,2-i*.245,2.2,.042,.082,dark);
+    bar(0,.995,1,.75,.048,.046,red,3);
+    bar(0,-.52,1,2.74,.06,3.47,ice,4);
+    const geometry=new T.BufferGeometry();
+    for(const [name,array,size] of [['position',coords,3],['base',colors,3],['kind',types,1]])
+        geometry.setAttribute(name,new T.Float32BufferAttribute(array,size));
+    geometry.computeVertexNormals();
+    const material=new T.ShaderMaterial({
+        side:T.DoubleSide,
+        uniforms:{...wetUniforms,braking:{value:0},power:{value:0}},
+        vertexShader:`
+        attribute vec3 base;attribute float kind;
+        varying vec3 color0,p,n,body;varying float mode;
+        void main(){
+            p=(modelMatrix*vec4(position,1.)).xyz;
+            n=mat3(modelMatrix)*normal;body=position;
+            color0=base;mode=kind;
+            gl_Position=projectionMatrix*viewMatrix*vec4(p,1.);
+        }`,
+        fragmentShader:atmosphere+`
+        uniform float braking,power;
+        uniform sampler2D rooms;
+        varying vec3 color0,p,n,body;varying float mode;
+        void main(){
+            vec3 normal=normalize(n)*(gl_FrontFacing?1.:-1.);
+            vec3 view=normalize(p-cameraPosition),r=reflect(view,normal);
+            float wet=grain(body.xz*1.6+body.y);
+            float fresnel=pow(1.-abs(dot(view,normal)),3.);
+            vec3 c=color0*(.26+.54*max(0.,normal.y)+.08*wet)*vec3(.76,.88,1.);
+            vec2 uv=vec2(atan(r.x,r.z)*.6,r.y*.8)+p.xz*.003;
+            vec3 env=texture2D(rooms,uv).rgb*.8;
+            env=mix(env,skyColor(r),smoothstep(.0,.28,r.y));
+            c+=env*(.23+.46*fresnel+.26*mode);
+            c+=vec3(.86,.12,.20)*pow(max(0.,dot(r,normalize(vec3(-1.,.55,.2)))),6.);
+            c+=vec3(.04,.77,1.)*pow(max(0.,dot(r,normalize(vec3(1.,.1,.2)))),8.);
+            c+=vec3(.04,.5,.82)*max(0.,-normal.y)*.46;
+            if(mode>1.5)c=color0*(mode<2.5?1.2:mode<3.5?.92+.72*braking:.91+.55*power);
+            gl_FragColor=vec4(pow(c,vec3(2.2)),1.);
+            #include <colorspace_fragment>
+        }`
+    });
+    return new T.Mesh(geometry,material);
+}
+const craft=buildCar();
+craft.scale.setScalar(.81);
+scene.add(craft);
+// Soft plume cores use a shared radial texture. Exhaust length tracks throttle.
+const plumes=[];
+for(const side of [-1,1]){
+    const exhaust=new T.Mesh(new T.ConeGeometry(.235,1,16,1,true),new T.ShaderMaterial({
+        uniforms:craft.material.uniforms,transparent:true,side:T.DoubleSide,
+        depthWrite:false,blending:T.AdditiveBlending,
+        vertexShader:`varying vec2 v;void main(){v=uv;gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.);}`,
+        fragmentShader:`uniform float power,clock; varying vec2 v;
+        void main(){
+            float flicker=.86+.14*sin(clock*34.-v.y*18.);
+            gl_FragColor=vec4(.15,.83,1.,(.27+.6*power)*pow(1.-v.y,2.)*flicker);
+            #include <colorspace_fragment>
+        }`
+    }));
+    exhaust.rotation.x=Math.PI*.5;exhaust.position.set(side*1.54,-.15,3.3);
+    plumes.push(exhaust);craft.add(exhaust);
+}
+let chase=true,boom=10.4,viewYaw=0,viewPitch=-.105,followSnap=true;
+try{chase=localStorage.vesperView!=='cockpit'}catch(e){}
+function setView(value){
+    chase=value;followSnap=true;
+    $('view').textContent=chase?'Камера · сзади':'Камера · из кабины';
+    try{localStorage.vesperView=chase?'chase':'cockpit'}catch(e){}
+}
+$('view').onclick=()=>setView(!chase);
+setView(chase);
+const direction=new T.Vector3(),vehiclePose=new T.Vector3();
+function followCamera(delta){
+    const t=clamp(remainder/tick,0,1),dt=Math.min(.1,delta);
+    vehiclePose.lerpVectors(lastPose,pos,t);
+    const heading=lastYaw+(yaw-lastYaw)*t;
+    viewYaw=followSnap?heading:damp(viewYaw,heading,chase?11:25,dt);
+    viewPitch=followSnap?pitch:damp(viewPitch,pitch,14,dt);
+    followSnap=false;
+    const hit=motion.hit*.025*Math.sin(time*56);
+    const power=motion.thrust,v=Math.abs(speed);
+    const bob=Math.sin(time*2.7)*.047+.017*Math.sin(time*5);
+    craft.position.copy(vehiclePose);craft.position.y+=bob;
+    craft.rotation.set(motion.nose, -heading, motion.bank,'YXZ');
+    craft.material.uniforms.power.value=power;
+    for(const plume of plumes){
+        plume.scale.y=.25+power*(1.9+.08*Math.sin(time*35));
+        plume.position.z=3.28+plume.scale.y*.5;
+    }
+    craft.material.uniforms.braking.value=(pedals.has('brake')||keys.KeyS)?1:0;
+    camera.rotation.set(viewPitch+hit+motion.nose*.11,-viewYaw,motion.bank*(chase?.09:.26)+hit,'YXZ');
+    camera.position.copy(vehiclePose);
+    craft.visible=false;
+    if(chase){
+        // Retract on obstruction immediately. Ease back out once the path is clear.
+        direction.set(0,.168,1).normalize().applyEuler(camera.rotation);
+        let target=10.4+v*.022;
+        const p=vehiclePose;
+        for(let d=.6;d<=target;d+=.6){
+            if(!safe(p.x+direction.x*d,p.y+direction.y*d,p.z+direction.z*d)){target=d-.55;break}
+        }
+        boom=Math.min(target,damp(boom,target,6,dt));
+        camera.position.addScaledVector(direction,boom);
+        craft.visible=boom>5.6;
+    }
+    camera.position.y+=bob*.33;
+    const fov=damp(camera.fov,64+Math.min(8,v*.12),6,dt);
+    if(Math.abs(camera.fov-fov)>.002){camera.fov=fov;camera.updateProjectionMatrix()}
+    sky.position.copy(camera.position);
+}

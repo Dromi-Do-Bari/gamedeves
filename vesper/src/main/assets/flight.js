@@ -1,6 +1,6 @@
 const hud=$('hud'), g=hud.getContext('2d');
 const clamp=(v,l,h)=>Math.max(l,Math.min(h,v));
-const keys={}, pos=camera.position;
+const keys={}, pos=new T.Vector3();
 let yaw=0,speed=0,turn=0,count=0,paused=false,cell='',time=0,prev=0;
 let pitch=-.105,lookId,lookY;
 window.addEventListener('pointerdown',e=>{
@@ -14,10 +14,12 @@ window.addEventListener('pointermove',e=>{
     }
 });
 window.addEventListener('pointerup',e=>{if(lookId===e.pointerId)lookId=null});
+let reverseDelay=0;
 let lastHud=-1,width,height,stickId,goal=new T.Vector3(), message=0;
 function reset(){
     pos.set(0,83,0);goal.set(0,83,-290);
     pitch=-.105;yaw=speed=count=0;cell='';
+    stopMotion();lastPose.copy(pos);lastYaw=yaw;
 }
 reset();
 try{
@@ -31,14 +33,14 @@ function toggleRace(){
     if(flight){
         pos.copy(flight.pos);goal.copy(flight.goal);
         ({count,yaw,pitch}=flight);
-        flight=null;cell='';speed=0;
+        flight=null;cell='';stopMotion();
     }else{
         save();
         flight={pos:pos.clone(),goal:goal.clone(),yaw,pitch,count};
         reset();elapsed=0;running=false;
         try{best=Number(localStorage['sprint5:'+seed])||0}catch(e){best=0}
     }
-    message=0;lastHud=-1;release();$('resume').click();
+    message=0;lastHud=-1;followSnap=true;release();$('resume').click();
 }
 $('race').onclick=toggleRace;
 function finish(){
@@ -78,6 +80,7 @@ window.suspendFlight=()=>{
 $('pause').onclick=suspendFlight;
 function resumeFlight(){
     document.body.classList.remove('in-panel');
+    remainder=0;lastPose.copy(pos);lastYaw=yaw;
     paused=false;prev=performance.now();
     $('menu').hidden=$('terminal').hidden=true;
     lastHud=-1;
@@ -85,19 +88,20 @@ function resumeFlight(){
 $('resume').onclick=resumeFlight;
 $('next').onclick=()=>{
     if(!confirm('Сгенерировать другой город? Маршрут и текущий заказ сбросятся. Кредиты и улучшения останутся.'))return;
-    career.job=null;seed=Math.floor(Math.random()*999999);reset();save();$('resume').click();
+    career.job=null;seed=Math.floor(Math.random()*999999);reset();followSnap=true;save();$('resume').click();
 };
 window.onblur=release;
 document.addEventListener('visibilitychange',()=>{if(document.hidden)suspendFlight()});
 window.onkeydown=e=>{
     if(!paused && !docking)keys[e.code]=true;
+    if(e.code==='KeyC' && !e.repeat)setView(!chase);
     if(e.code==='Space' && !e.repeat){e.preventDefault();beginLanding()}
     if(e.code==='KeyJ' && !e.repeat && !flight && !docking)paused?resumeFlight():openTerminal();
     if(e.code==='Escape'&&!e.repeat)paused?$('resume').click():suspendFlight();
 };
 window.onkeyup=e=>keys[e.code]=false;
 const zone=$('zone'),wheel=$('wheel');
-let originX,originY,lift=0,reverseDelay=0;
+let originX,originY,lift=0;
 function axis(delta){
     const range=clamp(height*.14,38,86);
     return Math.sign(delta)*clamp((Math.abs(delta)-7)/(range-7),0,1);
@@ -141,24 +145,13 @@ for(const id of ['gas','brake']){
     };
 }
 function level(key){return flight?0:career[key]}
-function drive(dt){
-    if(pedals.has('brake') || keys.KeyS){
-        if(speed>0)speed=Math.max(0,speed-(90+30*level('brakes'))*dt);
-        else if((reverseDelay+=dt)>.32)speed=Math.max(-20,speed-28*dt);
-    }else{
-        reverseDelay=0;
-        if(pedals.has('gas') || keys.KeyW)speed=Math.min(58+7*level('motor'),speed+dt*(speed<0?85:35+5*level('motor')));
-        else speed=Math.sign(speed)*Math.max(0,Math.abs(speed)-dt*19);
-    }
-}
 function resize(){
     width=innerWidth;height=innerHeight;
     hud.width=width;hud.height=height;
-    renderer.setPixelRatio(Math.min(1.5,devicePixelRatio,1350/width));
-    renderer.setSize(width,height,false);
+    sizeTargets();
     camera.aspect=width/height;camera.updateProjectionMatrix();
 }
-window.onresize=resize;resize();
+window.onresize=resize;
 const ring=new T.Mesh(new T.TorusGeometry(13,.65,6,48),new T.MeshBasicMaterial({color:0xffe477}));
 scene.add(ring);
 // Additive light halos on rooftop beacons.
@@ -168,71 +161,73 @@ const ctx=glowCanvas.getContext('2d'),gradient=ctx.createRadialGradient(32,32,0,
 gradient.addColorStop(0,'#ffffffff');gradient.addColorStop(.15,'#ff254ba0');gradient.addColorStop(1,'#ff004400');
 ctx.fillStyle=gradient;ctx.fillRect(0,0,64,64);
 const points=new T.BufferGeometry();
-const halos=new T.Points(points,new T.PointsMaterial({size:15,map:new T.CanvasTexture(glowCanvas),
+const halos=new T.Points(points,new T.PointsMaterial({size:9,map:new T.CanvasTexture(glowCanvas),
     blending:T.AdditiveBlending,transparent:true,depthWrite:false}));
 halos.frustumCulled=false;scene.add(halos);
+const beacons=new T.BufferAttribute(new Float32Array(225*3),3);
+points.setAttribute('position',beacons);
 function updateLights(){
-    const coords=[];
-    for(let i=0;i<towers.count;i++){
-        if(params.getX(i)===1 && params.getY(i)<.22){
-            towers.getMatrixAt(i,matrix);coords.push(...matrix.elements.slice(12,15));
-        }
-    }
-    points.dispose();points.setAttribute('position',new T.Float32BufferAttribute(coords,3));
+    beacons.array.set(streetLights);beacons.needsUpdate=true;
+    points.setDrawRange(0,streetLights.length/3);
 }
-const cars=new T.InstancedMesh(new T.BoxGeometry(),new T.MeshBasicMaterial(),480);
+// Fixed world-space lanes. Recycle a car only after it has left the visible corridor.
+const cars=new T.InstancedMesh(new T.BoxGeometry(),new T.MeshBasicMaterial(),720);
 cars.frustumCulled=false;scene.add(cars);
+const trafficPaint=[0x304668,0x76505b,0x707a8b,0x475179].map(c=>new T.Color(c));
+const headlights=new T.Color(0xcdffff),tailLights=new T.Color(0xff1837),windscreen=new T.Color(0x101a28);
+const lights=new T.BufferGeometry();
+const lightsPosition=new T.BufferAttribute(new Float32Array(144*6),3);
+const lightsColor=new T.BufferAttribute(new Float32Array(144*6),3);
+lights.setAttribute('position',lightsPosition);lights.setAttribute('color',lightsColor);
+const lampGlow=glowCanvas.cloneNode();
+const lg=lampGlow.getContext('2d'),fade=lg.createRadialGradient(32,32,0,32,32,32);
+fade.addColorStop(0,'#fff');fade.addColorStop(.21,'#ffffff8a');fade.addColorStop(1,'#ffffff00');
+lg.fillStyle=fade;lg.fillRect(0,0,64,64);
+const lamps=new T.Points(lights,new T.PointsMaterial({size:7,map:new T.CanvasTexture(lampGlow),
+    vertexColors:true,transparent:true,blending:T.AdditiveBlending,depthWrite:false}));
+lamps.frustumCulled=false;scene.add(lamps);
+function carPart(x,y,z,w,h,d,c){
+    matrix.makeScale(w,h,d).setPosition(x,y,z);
+    cars.setMatrixAt(cars.count,matrix);
+    cars.setColorAt(cars.count++,c);
+}
 function vehicles(){
     cars.count=0;
-    function part(x,y,z,w,h,d,c){
-        matrix.makeScale(w,h,d).setPosition(x,y,z);
-        cars.setMatrixAt(cars.count,matrix);
-        cars.setColorAt(cars.count++,c);
-    }
-    const body=new T.Color(0x263254),lamp=new T.Color(0xbfffff),rear=new T.Color(0xff174f);
-    for(let i=0;i<120;i++){
-        const along=i%2,dir=i%4<2?1:-1;
-        const axis=(along?pos.x:pos.z);
-        const lane=(Math.round(axis/100)+(i%9)-4)*100+dir*6;
-        const y=18+Math.floor(hash(i,21)*4)*24+along*8;
+    let light=0;
+    const radius=quality===1?2:4;
+    for(let along=0;along<2;along++){
+        const axis=along?pos.x:pos.z;
         const base=along?pos.z:pos.x;
-        const t=hash(i,8)*900+time*dir*(23+hash(i,1)*18);
-        const v=t-900*Math.round((t-base)/900);
-        const x=along?lane:v,z=along?v:lane;
-        part(x,y,z,along?3:7,1.9,along?7:3,body);
-        for(const s of [-1,1])part(x+(along?0:s*dir*3.5),y,z+(along?s*dir*3.5:0),along?2.8:.4,.75,along?.4:2.8,s>0?lamp:rear);
+        const center=Math.round(axis/100);
+        for(let lane=center-radius;lane<=center+radius;lane++)for(let j=0;j<8;j++){
+            const id=j+along*8,dir=j%2?1:-1;
+            const path=lane*100+dir*6;
+            const t=hash(lane,id,35)*800+time*dir*(23+hash(lane,id,37)*21);
+            const v=t-800*Math.round((t-base)/800);
+            const x=along?path:v,z=along?v:path;
+            const height=19+Math.floor(j/2)*24+along*8;
+            // Traffic yields above the player, with a continuous falloff at 32 m.
+            const gap=(x-pos.x)**2+(z-pos.z)**2;
+            const proximity=Math.max(0,1-gap/1024);
+            const y=height+proximity*proximity*8*Math.exp(-((pos.y-height)**2)/54);
+            carPart(x,y,z,along?2.65:6,.96,along?6:2.65,trafficPaint[(j+lane)&3]);
+            carPart(x,y+.74,z,along?2.1:3.6,.64,along?3.6:2.1,windscreen);
+            for(let s=-1;s<=1;s+=2){
+                const ax=x+(along?0:s*dir*3),az=z+(along?s*dir*3:0);
+                const tint=s>0?headlights:tailLights;
+                carPart(ax,y,az,along?2.44:.21,.28,along?.21:2.44,tint);
+                lightsPosition.setXYZ(light,ax,y,az);
+                lightsColor.setXYZ(light++,tint.r,tint.g,tint.b);
+            }
+        }
     }
+    lights.setDrawRange(0,light);
+    lightsColor.needsUpdate=lightsPosition.needsUpdate=true;
     cars.instanceMatrix.needsUpdate=cars.instanceColor.needsUpdate=true;
 }
-function pilot(dt){
-    const steer=clamp(turn+(keys.KeyD?1:0)-(keys.KeyA?1:0),-1,1);
-    yaw+=steer*dt*1.6;
-    drive(dt);
-    if(flight && (speed || steer || lift || keys.KeyE || keys.KeyQ))running=true;
-    const dx=Math.sin(yaw)*speed*dt,dz=-Math.cos(yaw)*speed*dt;
-    const climb=clamp(lift+(keys.KeyE?1:0)-(keys.KeyQ?1:0),-1,1);
-    const y=clamp(pos.y+climb*dt*(35+8*level('vertical')),9,310);
-    if(safe(pos.x,y,pos.z))pos.y=y;
-    let impact=0;
-    if(safe(pos.x+dx,pos.y,pos.z))pos.x+=dx;
-    else impact=Math.abs(dx);
-    if(safe(pos.x,pos.y,pos.z+dz))pos.z+=dz;
-    else impact=Math.max(impact,Math.abs(dz));
-    const job=career.job;
-    if(impact>dt*12 && deliveryActive() && job.loaded && job.bonus && !job.damaged){
-        job.damaged=true;
-        notify('Сильный удар · премия потеряна');
-        save();
-    }
-    if(impact>dt*12 && !flight)speed*=.32;
-    return steer;
-}
 function move(dt){
-    let steer=0;
     if(docking)approach(dt);
-    else steer=pilot(dt);
-    camera.rotation.set(pitch+Math.sin(time)*.003,-yaw,-steer*.075,'YXZ');
-    sky.position.copy(pos);
+    else pilot(dt);
     const cx=Math.floor(pos.x/100),cz=Math.floor(pos.z/100);
     if(cell!==cx+','+cz){
         cell=cx+','+cz;generate(cx,cz);updateLights();
@@ -252,9 +247,9 @@ function move(dt){
             save();
         }
     }
-    ring.position.copy(goal);ring.lookAt(pos);
-    updateLanding();
+
 }
+const hudDelta=new T.Vector3(),hudMark=new T.Vector3();
 function display(){
     const w=width,h=height;
     g.clearRect(0,0,w,h);
@@ -262,16 +257,10 @@ function display(){
     shade.addColorStop(0,'#03071ad9');shade.addColorStop(.24,'#05071a00');
     shade.addColorStop(.68,'#03071a00');shade.addColorStop(1,'#03071ade');
     g.fillStyle=shade;g.fillRect(0,0,w,h);
-    g.strokeStyle='#92dfff40';g.lineWidth=.8;g.beginPath();
-    for(let i=0;i<150;i++){
-        const x=(i*173.89+time*17)%w,y=(i*357.73+time*(320+i))%h;
-        g.moveTo(x,y);g.lineTo(x-1,y-7-i%11);
-    }
-    g.stroke();
-    const delta=waypoint.clone().sub(pos),bearing=Math.atan2(delta.x,-delta.z)-yaw;
+    const delta=hudDelta.copy(waypoint).sub(pos),bearing=Math.atan2(delta.x,-delta.z)-yaw;
     const dir=Math.atan2(Math.sin(bearing),Math.cos(bearing));
     const distance=Math.round(delta.length());
-    const mark=waypoint.clone().project(camera);
+    const mark=hudMark.copy(waypoint).project(camera);
     let x=clamp((mark.x+1)*w/2,36,w-36),y=clamp((1-mark.y)*h/2,85,h*.69);
     if(Math.abs(dir)>Math.PI/2){x=dir>0?w-36:36;y=h*.5}
     g.fillStyle='#ffea86';g.textAlign='center';g.font='bold 14px monospace';
@@ -304,12 +293,28 @@ function display(){
         const guide=!$('alert').hidden?'Цель '+waypoint.y+' м':deltaY>0?'↑ '+deltaY+' м':deltaY<0?'↓ '+(-deltaY)+' м':'На высоте';
         $('route').innerHTML='<small>'+(career.job.loaded?'ДОСТАВИТЬ':'ЗАБРАТЬ')+'　'+guide+'</small>'+currentStop().name;
     }else $('route').textContent=(flight?count+'/5   '+(running?elapsed.toFixed(1)+' с':'СТАРТ'):'◈ '+count)+'   /   ЦЕЛЬ '+Math.round(goal.y)+' м';
-    $('info').innerHTML='<small>ВЫСОТА '+Math.round(pos.y)+' М</small>'+(speed<0?'R  ':'')+Math.round(Math.abs(speed)*3.6)+' км/ч';
+    const readout='<small>ВЫСОТА '+Math.round(pos.y)+' М</small>'+(speed<-.1?'R  ':'')+Math.round(Math.hypot(speed,motion.lateral)*3.6)+' км/ч';
+    if($('info').innerHTML!==readout)$('info').innerHTML=readout;
 }
 function frame(ms){
-    const delta=Math.max(0,(ms-prev)/1000),dt=Math.min(.06,delta);prev=ms;
-    if(!paused && flight && running)elapsed+=delta;
-    if(!paused){time+=dt;move(dt);vehicles();renderer.render(scene,camera);display()}
+    const delta=prev?Math.max(0,(ms-prev)/1000):tick;
+    prev=ms;
+    if(!paused){
+        advance(delta);
+        if(!paused){
+            followCamera(delta);
+            ring.position.copy(goal);ring.lookAt(camera.position);
+            updateLanding();
+            vehicles();
+            renderCity(delta);
+            display();
+        }
+    }
     requestAnimationFrame(frame);
 }
-window.addEventListener('DOMContentLoaded',()=>requestAnimationFrame(frame));
+window.addEventListener('DOMContentLoaded',()=>{
+    lastPose.copy(pos);lastYaw=yaw;
+    move(0);
+    resize();
+    requestAnimationFrame(frame);
+});
