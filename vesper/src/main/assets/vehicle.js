@@ -1,6 +1,6 @@
 // The fuselage, air intakes, thrusters and lights share a single draw call.
 // +Z points toward the tail, the craft flies along -Z.
-function buildCar(body=1){
+function buildCar(body=1,distant=false){
     const coords=[],colors=[],types=[];
     const paint=0x9caabd, dark=0x101827, frame=0x3e495a, glass=0x051322;
     const red=0xff132c, ice=0x43f5ff, amber=0xff7935;
@@ -41,6 +41,15 @@ function buildCar(body=1){
     loft(0,[[-2.25,1.17,.38,.46,.04],[-.83,1.01,.36,1.08,.18],[.64,1.05,.4,1.05,.15],[2.21,1.18,.4,.48,.04]],glass,1);
     loft(0,[[-.9,.87,1.01,1.08,.03],[-.48,.9,1.04,1.14,.04],[.61,.91,1,1.11,.04],[.83,.9,.95,1.04,.04]],paint);
     for(const s of [-1,1]){
+        // Beyond reading distance retain the hull profile, canopy and lights.
+        if(distant){
+            loft(s*1.52,[[-3.08,.16,-.19,.12,.08],[-1.85,.30,-.34,.4,.14],
+                [1.71,body===2?.62:.44,-.48,.54,.18],[3.1,.38,-.37,.48,.12]],paint);
+            bar(s*.72,.053,-3.58,.78,.14,.08,0xc0faff,2);
+            bar(s*.93,.24,3.15,.84,.13,.08,red,3);
+            bar(s*1.54,-.15,3.18,.55,.49,.21,ice,4);
+            continue;
+        }
         // Recessed headlamps, front splitter and radiator fins.
         bar(s*.73,.015,-3.49,.72,.19,.15,dark);
         bar(s*.72,.053,-3.58,.66,.053,.04,0xc0faff,2);
@@ -101,37 +110,40 @@ function buildCar(body=1){
     bar(0,.795,2.936,.72,.035,.042,red,3);
     bar(0,.793,2.93,3.32,.03,.035,paint);
     bar(0,.31,3.167,.75,.048,.03,red,3);
-    bar(0,.055,3.137,.74,.27,.12,0x0d1523);
-    bar(0,.057,3.202,.52,.155,.016,0xffbc49);
-    for(let i=-3;i<=3;i++)bar(i*.058,.049,3.219,.028,.09,.015,dark);
-    for(let i=-5;i<=5;i++)bar(i*.19,-.36,3.038,.052,.23,.31,frame);
-    for(let i=0;i<5;i++)bar(0,.58+i*.09,2-i*.245,2.2,.042,.082,dark);
-    bar(0,.995,1,.75,.048,.046,red,3);
-    bar(0,-.52,1,2.74,.06,3.47,ice,4);
-    if(body===0){
-        // Tall swept stabilisers and a cantilevered split wing.
-        for(const s of [-1,1]){
-            loft(s*1.73,[[1.27,.05,.54,.63,.03],[2.98,.09,.66,1.33,.06],[3.32,.05,.98,1.35,.03]],paint);
-            bar(s*1.73,1.18,3.33,.088,.29,.03,ice,2);
-            bar(s*1.34,.97,2.9,1.36,.083,.46,dark);
-            bar(s*1.34,.97,3.14,1.32,.04,.03,ice,2);
+    if(!distant)details();
+    function details(){
+        bar(0,.055,3.137,.74,.27,.12,0x0d1523);
+        bar(0,.057,3.202,.52,.155,.016,0xffbc49);
+        for(let i=-3;i<=3;i++)bar(i*.058,.049,3.219,.028,.09,.015,dark);
+        for(let i=-5;i<=5;i++)bar(i*.19,-.36,3.038,.052,.23,.31,frame);
+        for(let i=0;i<5;i++)bar(0,.58+i*.09,2-i*.245,2.2,.042,.082,dark);
+        bar(0,.995,1,.75,.048,.046,red,3);
+        bar(0,-.52,1,2.74,.06,3.47,ice,4);
+        if(body===0){
+            // Tall swept stabilisers and a cantilevered split wing.
+            for(const s of [-1,1]){
+                loft(s*1.73,[[1.27,.05,.54,.63,.03],[2.98,.09,.66,1.33,.06],[3.32,.05,.98,1.35,.03]],paint);
+                bar(s*1.73,1.18,3.33,.088,.29,.03,ice,2);
+                bar(s*1.34,.97,2.9,1.36,.083,.46,dark);
+                bar(s*1.34,.97,3.14,1.32,.04,.03,ice,2);
+            }
+        }else if(body===2){
+            // Outboard impact rails, layered hood and external heat sinks.
+            for(const s of [-1,1]){
+                loft(s*1.89,[[-3.23,.14,-.38,.22,.07],[-1.95,.28,-.48,.5,.13],[.93,.29,-.51,.49,.09],[2.4,.32,-.49,.73,.11],[3.18,.24,-.26,.59,.1]],paint);
+                bar(s*2.15,-.02,.08,.23,.33,5.78,dark);
+                bar(s*2.274,.064,.08,.02,.055,5.61,frame);
+                bar(s*2.282,-.065,.6,.025,.034,1.03,amber,2);
+                for(let i=0;i<5;i++)bar(s*2.21,.36,1.2+i*.24,.046,.33,.13,dark);
+                for(const z of [-2.46,2.32])bar(s*2.28,-.076,z,.04,.05,.35,ice,2);
+                bar(s*1.91,.56,3.21,.41,.068,.04,red,3);
+                bar(s*1.94,.34,3.21,.24,.072,.04,amber,2);
+                for(let i=0;i<5;i++)bar(s*1.9,.75,2+i*.19,.45,.095,.085,frame);
+                bar(s*.72,.9,1.36,.22,.11,1.48,dark);
+                bar(s*.82,-.22,-3.6,1.53,.22,.26,frame);
+            }
+            for(let i=0;i<4;i++)bar(0,.69+i*.09,2.12-i*.234,2.21,.072,.13,frame);
         }
-    }else if(body===2){
-        // Outboard impact rails, layered hood and external heat sinks.
-        for(const s of [-1,1]){
-            loft(s*1.89,[[-3.23,.14,-.38,.22,.07],[-1.95,.28,-.48,.5,.13],[.93,.29,-.51,.49,.09],[2.4,.32,-.49,.73,.11],[3.18,.24,-.26,.59,.1]],paint);
-            bar(s*2.15,-.02,.08,.23,.33,5.78,dark);
-            bar(s*2.274,.064,.08,.02,.055,5.61,frame);
-            bar(s*2.282,-.065,.6,.025,.034,1.03,amber,2);
-            for(let i=0;i<5;i++)bar(s*2.21,.36,1.2+i*.24,.046,.33,.13,dark);
-            for(const z of [-2.46,2.32])bar(s*2.28,-.076,z,.04,.05,.35,ice,2);
-            bar(s*1.91,.56,3.21,.41,.068,.04,red,3);
-            bar(s*1.94,.34,3.21,.24,.072,.04,amber,2);
-            for(let i=0;i<5;i++)bar(s*1.9,.75,2+i*.19,.45,.095,.085,frame);
-            bar(s*.72,.9,1.36,.22,.11,1.48,dark);
-            bar(s*.82,-.22,-3.6,1.53,.22,.26,frame);
-        }
-        for(let i=0;i<4;i++)bar(0,.69+i*.09,2.12-i*.234,2.21,.072,.13,frame);
     }
     const geometry=new T.BufferGeometry();
     for(const [name,array,size] of [['position',coords,3],['base',colors,3],['kind',types,1]])

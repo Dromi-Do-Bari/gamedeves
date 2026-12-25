@@ -12,7 +12,7 @@ def main():
         page.on('pageerror', lambda e: errors.append(str(e)))
         page.on('console', lambda m: errors.append(m.text) if m.type == 'error' else None)
         # Drive the game's actual clock ourselves, without competing with browser vsync.
-        page.add_init_script('window.requestAnimationFrame=()=>0')
+        page.add_init_script("window.requestAnimationFrame=()=>0;localStorage.vesperLesson='skip'")
         page.goto(os.getenv('VESPER_URL', 'http://127.0.0.1:8765/'))
         distances = page.evaluate("""()=>{
             const samples=[];

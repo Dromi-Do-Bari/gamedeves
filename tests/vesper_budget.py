@@ -13,7 +13,7 @@ def main():
         errors = []
         page.on('pageerror', lambda e: errors.append(str(e)))
         page.on('console', lambda m: errors.append(m.text) if m.type == 'error' else None)
-        page.add_init_script("window.requestAnimationFrame=()=>0;localStorage.vesperQuality='0'")
+        page.add_init_script("window.requestAnimationFrame=()=>0;localStorage.vesperLesson='skip';localStorage.vesperQuality='0'")
         page.goto(os.getenv('VESPER_URL', 'http://127.0.0.1:8765/'), timeout=90000)
         page.wait_for_function('loadedArt.size===5', polling=100, timeout=90000)
         page.evaluate("""()=>{
@@ -33,8 +33,9 @@ def main():
             page.evaluate("for(let i=0;i<80;i++)adaptQuality(.08)")
             low = [page.evaluate('sampleScene()') for _ in range(5)]
             print('Reduced load medians', list(map(median, zip(*low))))
-            assert page.evaluate('lean() && scale===.56 && renderer.getContext().getError()===0')
-            assert max(row[1] for row in low) < min(row[1] for row in normal)
+            assert page.evaluate('lean() && scale===.52 && renderer.getContext().getError()===0')
+            assert max(row[0] for row in low) < min(row[0] for row in normal)
+            assert page.evaluate('towers.material===streetShader && renderer.domElement.width<400')
         assert not errors, errors[:2]
         browser.close()
 

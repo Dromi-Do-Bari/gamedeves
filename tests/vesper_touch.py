@@ -10,7 +10,7 @@ with sync_playwright() as pw:
     errors = []
     page.on('pageerror', lambda e: errors.append(str(e)))
     page.on('console', lambda m: errors.append(m.text) if m.type == 'error' else None)
-    page.add_init_script("""window.requestAnimationFrame=()=>0;
+    page.add_init_script("""window.requestAnimationFrame=()=>0;localStorage.vesperLesson='skip';
         window.step=n=>{for(let i=0;i<Math.round(n*10);i++)advance(.1)};
         if(!localStorage.vesper2)localStorage.vesper2=JSON.stringify({
             seed:731,pos:[100,80,0],goal:[100,80,-400],yaw:1,count:7,

@@ -12,7 +12,7 @@ def main():
         page.on('pageerror', lambda e: errors.append(str(e)))
         page.on('console', lambda m: errors.append(m.text) if m.type == 'error' else None)
         page.on('request', lambda r: textures.append(r.url) if '/textures/' in r.url else None)
-        page.add_init_script('''window.requestAnimationFrame=()=>0;
+        page.add_init_script('''window.requestAnimationFrame=()=>0;localStorage.vesperLesson='skip';
             if(!localStorage.vesperQuality)localStorage.vesperQuality='2';''')
         page.goto(os.getenv('VESPER_URL', 'http://127.0.0.1:8765/'))
         page.evaluate("""()=>{

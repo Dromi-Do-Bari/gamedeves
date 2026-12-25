@@ -223,9 +223,9 @@ const balustrade=prototypeMesh(64,p=>{
 });
 function crowd(cx,cz){
     contact.count=0;
-    const radius=lean()?78:quality===0?112:quality===3?205:150;
+    const radius=lean()?56:quality===0?88:quality===3?205:150;
     if(camera.position.y>radius+13)return;
-    const close=quality===1?17:quality===3?44:30;
+    const close=lean()?14:quality===0?20:quality===3?44:30;
     const count=[22,14,28,40][quality];
     for(const [dx,dz] of offsets){
         if(Math.abs(dx)>3 || Math.abs(dz)>3)continue;

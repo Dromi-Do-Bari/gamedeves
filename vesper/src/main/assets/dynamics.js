@@ -24,13 +24,15 @@ function cancelSlide(){
 }
 const slideGoal=12;
 function slideControl(dt,brake){
-    const held=!brake && (pedals.has('drift') || keys.Space);
+    const held=(!lesson.active || lesson.stage===3) && !brake && (pedals.has('drift') || keys.Space);
     if(!held && motion.held){
         const d=Math.floor(motion.meters);
         if(!brake && !motion.broken && d>=slideGoal && speed>9){
             const prize=Math.min(35,Math.floor(d/3))*(cityPatrol.target?2:1);
-            career.credits+=prize;career.slides++;
-            career.bestSlide=Math.max(career.bestSlide,d);
+            if(!lesson.active){
+                career.credits+=prize;career.slides++;
+                career.bestSlide=Math.max(career.bestSlide,d);
+            }
             // Vector the pod thrust toward the nose on a successful release.
             // Retain most of the slide's momentum while the side jets recenter.
             const v=groundSpeed();
@@ -48,7 +50,7 @@ function slideControl(dt,brake){
     else motion.burst=Math.max(0,motion.burst-dt);
 }
 function drive(dt){
-    const brake=pedals.has('brake') || keys.KeyS;
+    const brake=!lesson.active && (pedals.has('brake') || keys.KeyS);
     slideControl(dt,brake);
     const boost=motion.burst>0;
     const gas=pedals.has('gas') || keys.KeyW || motion.held || boost;
@@ -83,13 +85,17 @@ function damage(impact,point){
     }
     if(!motion.contact){
         motion.contact=.28;
+        if(impact>=11 && !lesson.active && time>=rescue.critical){
+            const amount=Math.round(clamp((impact-6)*.52,4,32));
+            career.hp=Math.max(0,career.hp-amount);
+        }
         soundFX('hit');impactSparks(point,impact);
     }
 }
 function pilot(dt){
     if(!dt)return;
-    const steer=clamp(turn+!!keys.KeyD-!!keys.KeyA,-1,1);
-    const climb=clamp(lift+!!keys.KeyE-!!keys.KeyQ,-1,1);
+    const steer=lesson.active && lesson.stage!==3?0:clamp(turn+!!keys.KeyD-!!keys.KeyA,-1,1);
+    const climb=lesson.active?0:clamp(lift+!!keys.KeyE-!!keys.KeyQ,-1,1);
     const oldSpeed=speed;
     motion.hit*=Math.exp(-8*dt);
     motion.contact=Math.max(0,motion.contact-dt);

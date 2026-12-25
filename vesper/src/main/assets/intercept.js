@@ -1,12 +1,12 @@
-// Pursuit escalation counts time actually in sight. The pool of cruisers
-// stays on the city grid, so radio calls never put a car on the player's tail.
+// Escalate only while observed. The grid patrols and the responding fleet
+// share the same pursuit, collision, visibility and escape rules.
 const waves=[
     {name:'Патруль',at:0},
-    {name:'Перехват',at:6},
-    {name:'Кордон',at:13}
+    {name:'Перехват',at:1.25},
+    {name:'Кордон',at:5.5}
 ];
 function resetWaves(c,wave){
-    c.wave=wave;c.exposure=0;c.lost=0;c.dodged=0;
+    c.wave=wave;c.exposure=0;c.requestAt=0;c.speeding=0;c.lost=0;c.dodged=0;
     c.barrier=null;c.nextBlock=0;c.blocks=0;
 }
 resetWaves(cityPatrol,0);
@@ -19,6 +19,10 @@ function updateWaves(c,dt){
     if(next && c.exposure>=next.at){
         c.wave++;soundFX('alert');
         notify('Волна '+c.wave+'  ·  '+next.name);
+    }
+    if(!lost && c.joined<c.wave && c.duration>=c.requestAt){
+        c.requestAt=c.duration+.25;
+        callUnit(c);
     }
     if(c.wave===3 && !lost && !c.barrier && c.duration>=c.nextBlock)deployBlock(c);
     if(c.barrier)crossBlock(c);
@@ -136,5 +140,68 @@ function markCordon(c,w,h){
     g.fillStyle=pass?'#70ffdc':'#ffd584';
     const tip=pass?'ВЫСОТА ОК':dir+' '+Math.ceil(7-Math.abs(dy))+' м';
     g.fillText('ЭМИ　'+Math.ceil(b.distance)+' м　/　'+tip,w*.5,y+1);
+    g.restore();
+}
+
+// A reserve arrives ahead on an unobstructed approach. It never relocates a
+// patrol the pilot can already see. Police still obey acceleration and range.
+const approachPoint=new T.Vector3(),approachVector=new T.Vector3();
+function callUnit(c,manual=false){
+    const u=c.units.find(u=>u.reserve && !u.departing && !c.crew.includes(u));
+    if(!u)return false;
+    const dx=Math.sin(yaw),dz=-Math.cos(yaw);
+    const side=c.joined===2?-1:1;
+    for(const angle of [0,.45,-.45,1.57,-1.57,Math.PI]){
+        const x=Math.sin(yaw+angle),z=-Math.cos(yaw+angle);
+        for(const range of [108,78,52]){
+            const p=approachPoint.set(pos.x+range*x-8*z*side,clamp(pos.y+3,12,307),pos.z+range*z+8*x*side);
+            if(!safe(p.x,p.y,p.z,3,1.7) || !lineOfSight(pos,p))continue;
+            u.at.copy(p);
+            u.model.visible=true;
+            u.velocity.set(12*dx+2*side*dz,-1,12*dz-2*side*dx);
+            u.model.rotation.set(0,-yaw,0);
+            dispatchUnit(c,u,false);
+            u.alert=1.22;
+            c.target=u;c.range=pos.distanceTo(u.at);
+            if(manual)notify('Вызов принят  ·  Уходи от патруля');
+            return true;
+        }
+    }
+    return false;
+}
+function watchSpeed(c,dt){
+    if(c.crew.length || c.rest || groundSpeed()*3.6<=150){
+        c.speeding=0;return;
+    }
+    c.speeding+=dt;
+    if(c.speeding>=3.25 && !callUnit(c))c.speeding=3;
+}
+function challenge(){
+    const c=cityPatrol;
+    if(c.target || lesson.active)return;
+    if(paused)resumeFlight();
+    if(callUnit(c,true)){
+        c.rest=0;c.exposure=waves[1].at;
+        updateWaves(c,0);
+        notify('Перехват  ·  Оторвись на 155 м');
+    }else notify('Вылети на открытую улицу');
+}
+$('challenge').onclick=challenge;
+
+// Mark the actual flanker, even if a closer cruiser wins the radar arrow.
+function markFlanker(c,w,h){
+    const u=c.crew.find(car=>car.role===1 && !car.lost);
+    if(!u)return;
+    const d=pos.distanceTo(u.at);
+    const p=approachVector.copy(u.at);p.y+=2.3;p.project(camera);
+    if(p.z>1 || p.z<0 || Math.abs(p.x)>.85 || Math.abs(p.y)>.68 || d<8)return;
+    const x=(p.x+1)*w*.5,y=(1-p.y)*h*.5;
+    g.save();g.translate(x,y);
+    g.strokeStyle='#ff546e';g.lineWidth=2;
+    g.beginPath();g.moveTo(-6,-8);g.lineTo(0,-3);g.lineTo(6,-8);g.stroke();
+    if(!c.barrier && y>h*.31){
+        g.textAlign='center';g.fillStyle='#280820ec';g.fillRect(-53,-29,106,17);
+        g.fillStyle='#ff9bad';g.font='800 10px system-ui';g.fillText('ПЕРЕХВАТ  '+Math.round(d)+' м',0,-17);
+    }
     g.restore();
 }

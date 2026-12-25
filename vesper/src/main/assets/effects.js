@@ -32,7 +32,7 @@ for(const car of [craft,cruiser]){
         if(car!==craft){
             const bar=new T.Mesh(new T.BoxGeometry(.78,.17,.42),flashes[i]);
             bar.position.set(s*.41,1.21,.06);car.add(bar);
-            const grille=bar.clone();grille.position.set(s*.35,-.1,-3.61);grille.scale.set(.55,.56,.27);
+            const grille=bar.clone();bar.userData.beacon=true;grille.position.set(s*.35,-.1,-3.61);grille.scale.set(.55,.56,.27);
             car.add(grille);
         }
     }

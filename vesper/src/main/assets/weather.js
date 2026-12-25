@@ -3,7 +3,7 @@ const artwork={},loadedArt=new Set();
 function cityMap(key,url){
     const map=new T.TextureLoader().load(url,()=>loadedArt.add(key));
     map.wrapS=T.RepeatWrapping;
-    map.anisotropy=Math.min(4,renderer.capabilities.getMaxAnisotropy());
+    map.anisotropy=Math.min(2,renderer.capabilities.getMaxAnisotropy());
     artwork[key]={value:map};
 }
 const weatherNames=['Авто','Закат','Ливень','Ночь'];

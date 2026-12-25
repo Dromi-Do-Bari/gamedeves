@@ -103,17 +103,30 @@ $('backView').onpointerdown=e=>{
     $('backView').setPointerCapture(e.pointerId);lookBack=true;
 };
 $('backView').onlostpointercapture=()=>lookBack=false;
+// Offer an entry cue roughly one second before the next grid crossing.
+function approachTurn(){
+    if(lesson.active || speed<24 || motion.held || motion.burst || Math.abs(motion.slip)>.25)return false;
+    const axis=Math.round(yaw/(Math.PI/2))*Math.PI/2;
+    if(Math.abs(yaw-axis)>.16)return false;
+    const dx=Math.round(Math.sin(axis)),dz=-Math.round(Math.cos(axis));
+    const across=dx?pos.z:pos.x;
+    if(Math.abs(across-100*Math.round(across/100))>10)return false;
+    const along=pos.x*dx+pos.z*dz;
+    const remaining=Math.ceil(along/100)*100-along;
+    return remaining/speed>.76 && remaining/speed<1.32;
+}
 function cockpit(w,h){
     const c=cityPatrol,active=!!c.target;
+    if(!lesson.active)drawHealth(w,h);
     const slip=Math.abs(motion.slip);
-    const ready=motion.meters>=slideGoal && !motion.broken;
+    const ready=motion.meters>=slideGoal && !motion.broken && (!lesson.active || lesson.stage===4);
     const hit=motion.hit;
     if(hit>.05 || c.lock>0){
         g.strokeStyle='rgba(255,60,55,'+Math.max(hit,c.lock*.55)+')';g.lineWidth=16;g.strokeRect(0,0,w,h);
     }
     if(active){
         const lost=c.lost;
-        markCordon(c,w,h);
+        markCordon(c,w,h);markFlanker(c,w,h);
         const l=Math.min(170,w*.24),y=h*.237;
         g.fillStyle='#061320db';g.fillRect(w*.04-4,y-15,l+8,29);
         g.fillStyle=lost?'#7bffe0':'#ffb8a7';g.font='800 11px system-ui';g.textAlign='left';
@@ -123,8 +136,14 @@ function cockpit(w,h){
         g.fillStyle=c.lock && !lost?'#ff4666':'#76ffe6';
         g.fillRect(w*.04,y+5,l*(lost?lost/3.1:c.lock||c.range/155),3);
     }
+    if(c.wave && c.wave<3 || c.speeding>.1){
+        const progress=c.wave?c.exposure/waves[c.wave].at:c.speeding/3.25;
+        const span=Math.min(118,w*.18),y=h*.05+$('signal').offsetHeight;
+        g.fillStyle='#16243d';g.fillRect((w-span)/2,y,span,3);
+        g.fillStyle=c.lost?'#85ffdd':'#ff6576';g.fillRect((w-span)/2,y,span*Math.min(1,progress),3);
+    }
     if(motion.slide>.12 || motion.burst>0){
-        const span=Math.min(152,w*.22),x=w*.04+span*.5,y=h*.37;
+        const span=Math.min(152,w*.22),x=w*.04+span*.5,y=h*.46;
         g.fillStyle='#04121ce6';g.fillRect(x-span*.5-6,y-16,span+12,26);
         g.fillStyle=motion.broken?'#ff978f':ready?'#ffe684':'#77fff4';
         g.textAlign='center';g.font='900 12px system-ui';
@@ -137,12 +156,15 @@ function cockpit(w,h){
     signal.classList.toggle('wanted',active);
     const nearby=c.nearest && c.range<175;
     const status=active?'<small>ВОЛНА '+c.wave+' / 3　·　×'+c.crew.length+'</small>'+waves[c.wave-1].name.toUpperCase():
+        c.speeding>.1?'<small>СКАНЕР　150</small>СБРОСЬ ГАЗ':
         c.rest?'<small>ОТБОЙ</small>'+Math.ceil(c.rest)+' с':
         nearby?'<small>ПАТРУЛЬ　'+Math.round(c.range)+' м</small>ЛИМИТ　150':'<small>'+activeHull().name.toUpperCase()+'　'+activeHull().kg+' кг</small>'+career.credits+' кр.';
     if(signal.innerHTML!==status)signal.innerHTML=status;
     const info='<small>ВЫСОТА '+Math.round(pos.y)+' М</small><strong>'+(speed<-.1?'R  ':'')+Math.round(groundSpeed()*3.6)+'</strong> км/ч';
     if($('info').innerHTML!==info)$('info').innerHTML=info;
     $('drift').classList.toggle('ready',ready);
-    const tip=motion.broken?'Отпусти и повтори':ready?'Рывок · отпусти':motion.held?'До рывка  '+Math.ceil(slideGoal-motion.meters)+' м':'Держи в повороте';
+    const entry=approachTurn();
+    $('drift').classList.toggle('entry',entry);
+    const tip=entry?'Вход в поворот':motion.broken?'Отпусти и повтори':ready?'Рывок · отпусти':lesson.active && lesson.stage===3?'Продолжай держать':motion.held?'До рывка  '+Math.ceil(slideGoal-motion.meters)+' м':'Держи в повороте';
     if($('driftTip').textContent!==tip)$('driftTip').textContent=tip;
 }

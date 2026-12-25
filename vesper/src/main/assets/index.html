@@ -56,6 +56,8 @@ h1,p{margin:0}p{line-height:1.8;color:#cedaf6}
 <footer><div id="info"></div><div id="pedals">
 <button id="brake">ТОРМОЗ<span id="brakeLabel">ЗАДНИЙ ХОД</span></button><button id="gas">ГАЗ</button></div></footer>
 <button id="drift"><span>ЗАНОС</span><small id="driftTip">Удерживай в повороте</small></button>
+<div id="lesson" role="status"><div id="lessonName"></div><strong id="lessonAction"></strong><span id="lessonText"></span><div id="lessonFill"></div></div>
+<button id="skipLesson">Пропустить</button>
 <div id="notice" role="status" hidden></div>
 <div id="terminal" hidden>
     <div class="shell">
@@ -68,14 +70,14 @@ h1,p{margin:0}p{line-height:1.8;color:#cedaf6}
 </div>
 <div id="streetTools"><button id="angle">Другой ракурс</button><button id="leaveStreet">К полёту</button></div>
 <div id="menu" hidden><h1>VESPER</h1><p id="status"></p>
-<p id="guidance">Слева — поворот и высота. В повороте зажми «Занос» вместо газа. Отпусти, когда загорится «Рывок».<br>Лимит — 150 км/ч. Оторвись на 155 м или скройся за зданием. На третьей волне облетай оранжевые поля ЭМИ.</p>
+<p id="guidance">В повороте сдвинь палец с газа на «Занос». После 12 м отпусти для рывка.<br>Выше 150 км/ч включается сканер. Оторвись на 155 м или спрячься на 3,1 с.<br>Коснись скорой с зелёным плюсом, чтобы вернуть до 35 HP.</p>
 <div><button id="view">Камера</button> <button id="quality">Графика</button> <button id="weather">Погода</button> <button id="sound">Звук</button> <button id="street">Улицы</button></div>
-<div><button id="resume">Продолжить</button> <button id="desk">Гараж</button> <button id="next">Новый город</button></div></div>
+<div><button id="resume">Продолжить</button> <button id="desk">Гараж</button> <button id="training">Обучение</button><button id="challenge">Перехват</button><button id="next">Новый город</button></div></div>
 <script>if (!document.createElement('canvas').getContext('webgl2')) {document.body.innerHTML="<p style=padding:10%>Для полёта нужен WebGL 2. Обновите Android System WebView и перезапустите игру.</p>";}</script><script src="three.min.js"></script><script src="world.js"></script><script src="weather.js"></script>
 <script src="art/arcade.js"></script>
 <script src="art/towers.js"></script>
 <script src="art/neon.js"></script>
 <script src="art/sunset.js"></script>
 <script src="art/river.js"></script>
-<script src="surfaces.js"></script><script src="materials.js"></script><script src="dynamics.js"></script><script src="flight.js"></script><script src="terminal.js"></script><script src="vehicle.js"></script><script src="profiles.js"></script><script src="citizens.js"></script><script src="transit.js"></script><script src="streets.js"></script><script src="vents.js"></script><script src="downpour.js"></script><script src="drive-audio.js"></script><script src="effects.js"></script><script src="patrol.js"></script><script src="intercept.js"></script><script src="render.js"></script>
+<script src="surfaces.js"></script><script src="materials.js"></script><script src="dynamics.js"></script><script src="flight.js"></script><script src="terminal.js"></script><script src="vehicle.js"></script><script src="profiles.js"></script><script src="citizens.js"></script><script src="rescue.js"></script><script src="transit.js"></script><script src="streets.js"></script><script src="vents.js"></script><script src="downpour.js"></script><script src="drive-audio.js"></script><script src="effects.js"></script><script src="patrol.js"></script><script src="intercept.js"></script><script src="lesson.js"></script><script src="mobile.js"></script><script src="render.js"></script>
 </html>

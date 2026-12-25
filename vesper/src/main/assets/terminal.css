@@ -96,3 +96,24 @@ body.paused :is(header,footer,#hud,#zone,#drift){visibility:hidden}
     #menu button{padding:8px 7px;font-size:.92em}
     #guidance{line-height:1.35}
 }
+
+#lesson,#skipLesson{display:none}
+.learning:not(.paused) #lesson{display:block;position:absolute;top:4.5%;left:50%;transform:translateX(-50%);width:min(54vw,500px);background:#041526ef;pointer-events:none;border:1px solid #639fa880;border-radius:12px;padding:1.9vh 2.4vw 2.6vh;letter-spacing:0;overflow:hidden}
+#lessonName{font:800 clamp(9px,1.2vw,13px) monospace;color:#93ffee;letter-spacing:1px}
+#lessonAction{font:bold clamp(15px,2.25vw,24px) system-ui;display:block;margin:2px 0}
+#lessonText{font:600 clamp(11px,1.66vw,17px)/1.28 system-ui;color:#d4e4ee;display:block}
+#lessonFill{position:absolute;height:3px;bottom:0;left:0;background:#71ffdf;transition:width .18s}
+.learning:not(.paused) #skipLesson{display:block;position:absolute;right:3.5%;top:5%;background:#081528e8;letter-spacing:0}
+#skipLesson.done,#training{background:#74ffe0;color:#061827}
+.learning :is(#signal,#actions,#notice,#brake,#district){display:none}
+.learning #wheel{filter:none}
+.learning[data-step="0"] #gas,.learning:is([data-step="2"],[data-step="3"]) #drift{outline:3px solid #ffda7d;outline-offset:3px}
+.learning[data-step="2"] #gas{color:#c5ffff}
+#challenge{color:#ffacbd;border-color:#ff6579}
+#menu button:disabled{opacity:.42}
+#menu #guidance{max-width:92vw}
+@media(max-height:360px){#menu button{padding:7px 6px}#menu>div{gap:4px}#skipLesson{padding:10px 8px}}
+.learning:not(.paused) #skipLesson.done{background:#74ffe0;color:#061827;border-color:#94fff3}
+.learning[data-step="5"] :is(#drift,#gas){visibility:hidden}
+
+#drift.entry{background:#0b4759;border-color:#94fff6;color:#bcfffc}

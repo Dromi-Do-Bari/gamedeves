@@ -66,6 +66,10 @@ const medical=prototypeMesh(90,p=>{
     chassis(p,6.65,2.75,white);
     shell(p,0,[[-3.26,1.23,.25,1.72,.16],[-3.10,1.34,.22,1.88,.18],[.79,1.34,.2,1.88,.16],[1.42,1.29,.21,1.65,.12]],0xe3eff4);
     cabin(p,3.32,1.27,1.72);
+    for(const s of [-1,1]){
+        p(0,.84,s*3.34,.23,1.18,.08,0x33ff9f,2);
+        p(0,.84,s*3.34,1.12,.24,.08,0x33ff9f,2);
+    }
     p(0,1.95,1.55,1.89,.2,.64,ink);
     for(const s of [-1,1]){
         p(s*1.35,.61,-1.2,.06,.24,4.12,0xff522d);
@@ -169,13 +173,14 @@ function behindView(x,z,margin){
 function transitVehicle(id,x,y,z,along,dir,paint,street=false){
     if(!inView(x,y,z,9))return;
     const d=Math.hypot(camera.position.x-x,camera.position.y-y,camera.position.z-z);
-    if(d>(lean()?245:quality===0?335:405))return;
-    const far=d>(lean()?48:quality===0?79:quality===3?155:110);
+    if(d>(lean()?180:quality===0?270:405))return;
+    const far=d>(lean()?34:quality===0?55:quality===3?155:110);
     const heading=along?(dir>0?0:Math.PI):dir*Math.PI/2;
     const size=street?.77:1;
-    const mesh=far?smallVehicle:fleet[id];
+    if(id===4)recordMedic(x,y,z);
+    const mesh=far && (id!==4 || d>85)?smallVehicle:fleet[id];
     place(mesh,x,y,z,heading,size,paint);
-    if(street && !far){
+    if(street && !far && !lean()){
         matrix.makeRotationY(heading);
         matrix.elements[8]*=lengths[id]*size*1.35;
         matrix.elements[10]*=lengths[id]*size*1.35;
@@ -194,7 +199,7 @@ function vehicles(){
     camera.getWorldDirection(streetForward);
     trafficView.setFromProjectionMatrix(matrix.multiplyMatrices(camera.projectionMatrix,camera.matrixWorldInverse));
     if(Math.abs(streetForward.y)>.24)streetForward.set(0,0,0);
-    lampCount=skids.count=0;
+    rescue.count=lampCount=skids.count=0;
     const cx=Math.floor(camera.position.x/100),cz=Math.floor(camera.position.z/100);
     const radius=lean()?2:quality===0?3:4;
     for(let along=0;along<2;along++){
@@ -204,23 +209,17 @@ function vehicles(){
         for(let lane=center-radius;lane<=center+radius;lane++){
             // Stacked sky lanes have distinct crossing altitudes.
             for(let j=0;j<8;j++){
-                const path=lane*100+(j%2?6:-6),dir=j%2?1:-1;
-                const line=j+along*8;
-                const kind=Math.floor(hash(lane,line,204)*6);
-                const rate=[29,41,20,19,48,16][kind]+hash(lane,line,37)*4;
-                const spacing=quality===1?800:400;
-                const t=hash(lane,line,35)*spacing+time*dir*rate;
-                const v=t-spacing*Math.round((t-base)/spacing);
-                const total=quality===1?1:3;
+                sampleLane(laneSample,lane,along,j,base);
+                const {path,dir,kind,t,spacing,at:v,y}=laneSample;
+                const line=j+along*8,total=spacing===800?1:3;
                 for(let k=0;k<total;k++){
                     const u=v+(k===0?0:k===1?spacing:-spacing);
                     if(Math.abs(u-base)>415)continue;
                     const x=along?path:u,z=along?u:path;
-                    const y=[19,34,64,88][Math.floor(j/2)]+along*9;
                     const proximity=Math.max(0,1-((x-pos.x)**2+(z-pos.z)**2)/1024);
-                    const lift=proximity*proximity*8*Math.exp(-((pos.y-y)**2)/54);
+                    const lift=kind===4 || !proximity?0:proximity*proximity*8*Math.exp(-((pos.y-y)**2)/54);
                     const paint=Math.floor(hash(lane,Math.round((u-t)/spacing),line)*carPaint.length);
-                    transitVehicle(kind,x,y+lift+.18*Math.sin(t*.1),z,along,dir,carPaint[paint]);
+                    transitVehicle(kind,x,y+lift,z,along,dir,carPaint[paint]);
                 }
             }
             // Two-way surface lanes use alternating green phases at each junction.

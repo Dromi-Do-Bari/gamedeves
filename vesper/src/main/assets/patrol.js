@@ -13,16 +13,16 @@ const cityPatrol={units:[],target:null,lock:0,rest:0,clock:0,duration:0,joined:0
 const patrolRoot=new T.Group();
 scene.add(patrolRoot);
 patrolRoot.visible=false;
-for(let i=0;i<8;i++){
-    const model=cruiser.clone();
+for(let i=0;i<11;i++){
+    const model=cruiser.clone();model.visible=false;
     patrolRoot.add(model);
-    cityPatrol.units.push({model,kg:1840,velocity:new T.Vector3(),at:model.position,seen:0,dir:i%4<2?1:-1});
+    cityPatrol.units.push({model,reserve:i>=8,kg:1840,velocity:new T.Vector3(),at:model.position,seen:0,dir:i%4<2?1:-1});
 }
 function clearPatrol(){
     const c=cityPatrol;
     resetWaves(c,0);
     c.crew.length=0;c.duration=c.joined=c.peak=c.clock=0;c.target=c.nearest=null;c.rest=c.lock=0;c.range=Infinity;
-    for(const unit of c.units){unit.seen=0;unit.departing=false}
+    for(const unit of c.units){unit.seen=0;unit.departing=false;unit.model.visible=false}
     patrolRoot.visible=false;patrolLight(null);
 }
 const chaseDelta=new T.Vector3();
@@ -141,7 +141,10 @@ function cityWatch(dt){
             u.departing=pos.distanceToSquared(u.at)<190*190;
         }
         const chasing=c.crew.includes(u);
-        if(!u.departing && !chasing)cruiseUnit(u,i,c.clock);
+        if(!u.departing && !chasing){
+            if(u.reserve){u.model.visible=false;continue}
+            cruiseUnit(u,i,c.clock);
+        }
         const d=pos.distanceTo(u.at);
         u.model.visible=d<190;
         if(!u.model.visible){u.seen=0;continue}
@@ -160,6 +163,7 @@ function cityWatch(dt){
         u.seen=near && lineOfSight(u.at,pos)?u.seen+dt:0;
         if((!backup || c.joined<c.wave) && (ram || u.seen>.42))dispatchUnit(c,u,ram);
     }
+    watchSpeed(c,dt);
     if(!c.crew.length)return;
     c.duration+=dt;c.range=Infinity;
     let exposed=false;
@@ -178,11 +182,21 @@ function cityWatch(dt){
     c.lock=clamp(c.lock+dt*(exposed?.28:-.46),0,1);
     if(c.lock>=1)endChase(c,true);
 }
+const distantCruisers=[null,buildCar(1,true).geometry,buildCar(2,true).geometry];
 function showPatrol(){
     patrolRoot.visible=true;drawCordon(cityPatrol);
     const c=cityPatrol;
     if(lookBack)rearCamera();
-    for(const u of c.units)if(u.at.distanceToSquared(camera.position)<11)u.model.visible=false;
+    const detailRange=lean()?42:quality===0?62:110;
+    for(const u of c.units){
+        if(!u.model.visible)continue;
+        const d2=u.at.distanceToSquared(camera.position);
+        if(d2<11){u.model.visible=false;continue}
+        const far=d2>detailRange*detailRange;
+        const body=u.role===2 && c.crew.includes(u)?2:1;
+        u.model.geometry=(far?distantCruisers:hulls)[body];
+        for(const part of u.model.children)part.visible=!far || !!part.userData.beacon;
+    }
     patrolLight((c.target||c.nearest)?.model);
 }
 function cityRadar(w,h,x,y,radius){

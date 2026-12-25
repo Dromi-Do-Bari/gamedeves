@@ -11,7 +11,7 @@ def main():
         errors = []
         page.on('pageerror', lambda e: errors.append(str(e)))
         page.on('console', lambda m: errors.append(m.text) if m.type == 'error' else None)
-        page.add_init_script("""window.requestAnimationFrame=()=>0;
+        page.add_init_script("""window.requestAnimationFrame=()=>0;localStorage.vesperLesson='skip';
             window.step=n=>{for(let i=0;i<Math.round(n*10);i++)advance(.1)};
             window.check=(ok,what)=>{if(!ok)throw Error(what)};
         """)

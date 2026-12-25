@@ -11,7 +11,7 @@ def main():
         errors = []
         page.on('pageerror', lambda e: errors.append(str(e)))
         page.on('console', lambda m: errors.append(m.text) if m.type == 'error' else None)
-        page.add_init_script("""window.requestAnimationFrame=()=>0;
+        page.add_init_script("""window.requestAnimationFrame=()=>0;localStorage.vesperLesson='skip';
             window.step=n=>{for(let i=0;i<Math.round(n*10);i++)advance(.1)};
             window.check=(ok,what)=>{if(!ok)throw Error(what)};
         """)
@@ -32,9 +32,9 @@ def main():
             openTerminal();check([...panel.children].filter(b=>b.tagName==='BUTTON').every(b=>b.disabled),'chassis lock');
             resumeFlight();keys.KeyW=true;
             const wallet=career.credits;
-            step(8);
+            step(1.5);
             check(c.crew.length===2 && !c.lock && c.crew.every(u=>u.model.visible),'actual backup');
-            step(20);
+            step(30);
             check(!c.target && c.rest>0 && speed>50 && c.peak===3,'outrun');
             check(career.escapes===1 && career.credits>wallet && career.longest>10,'reward');
             const paid=career.credits;

@@ -11,7 +11,7 @@ def main():
         errors = []
         page.on('pageerror', lambda e: errors.append(str(e)))
         page.on('console', lambda m: errors.append(m.text) if m.type == 'error' else None)
-        page.add_init_script("""window.requestAnimationFrame=()=>0;
+        page.add_init_script("""window.requestAnimationFrame=()=>0;localStorage.vesperLesson='skip';
             window.step=n=>{for(let i=0;i<Math.round(n*10);i++)advance(.1)};
             window.check=(ok,what)=>{if(!ok)throw Error(what)};
         """)
@@ -73,15 +73,15 @@ def main():
                     }
                     if(passed)break;
                 }
-                check(first>0 && second-first>=59 && third-second>=69,'wave timing');
+                check(first>0 && second-first>=12 && second-first<=14 && third-second>=42 && third-second<=44,'wave timing');
                 check(passed && c.dodged===1 && c.peak===3 && speed>55,'fly over field '+body);
                 const balance=career.credits;
-                for(let i=0;i<165 && c.target;i++)step(.1);
+                for(let i=0;i<265 && c.target;i++)step(.1);
                 const reward=45+25*c.peak+50+35+Math.min(90,Math.floor(c.duration*2));
                 check(c.rest>0 && !c.barrier && career.credits-balance===reward,'escape bonus once');
                 traces.push([bodies[body].name,first/10,second/10,third/10,reward]);
             }
-            career.body=1;fitBody();start();step(17.5);showPatrol();
+            career.body=1;fitBody();start();step(10);showPatrol();
             check(cordon.visible && c.barrier.distance>165 && c.blocks===1,'early warning');
             step(3);showPatrol();
             check(!cordon.visible && !c.barrier && !c.dodged && speed<40 && !c.lock,'EMP crossing');
@@ -96,11 +96,11 @@ def main():
 
             const adapt=(n,dt)=>{for(let i=0;i<n;i++)adaptQuality(dt)};
             adapt(60,.065);
-            check(lean() && scale===.56,'adaptive floor');
+            check(lean() && scale===.52,'adaptive floor');
             adapt(100,.016);
-            check(scale===.56,'recovery hysteresis');
+            check(scale===.52,'recovery hysteresis');
             adapt(20,.016);
-            check(scale>.56,'slow recovery');
+            check(scale>.52,'slow recovery');
             $('quality').click();
             adapt(120,.08);
             check(quality===1 && scale===1,'manual setting');

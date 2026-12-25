@@ -74,7 +74,7 @@ function drawPass(material,input,out,x=0,y=0){
     renderer.render(passScene,screenCamera);
 }
 function sizeTargets(){
-    const cap=[1080,760,1536,1920][quality];
+    const cap=[960,640,1536,1920][quality];
     const factor=Math.min(devicePixelRatio*(quality===3?1.55:quality===2?1.35:1),cap/width,Math.sqrt(cap*cap*.57/width/height))*scale;
     const w=Math.round(width*factor),h=Math.round(height*factor);
     repack=true;
@@ -85,7 +85,9 @@ function sizeTargets(){
         colorFrame.dispose();colorFrame.depthTexture=null;
     }
     colorFrame.samples=quality>=2?Math.min(renderer.capabilities.maxSamples,quality===3?4:2):0;
-    colorFrame.setSize(quality===1?1:w,quality===1?1:h);
+    towers.material=quality<2?streetShader:studioCity;
+    sky.material=quality<2?skyShader:studioSky;
+    colorFrame.setSize(quality<2?1:w,quality<2?1:h);
     for(const rt of [softA,softB])rt.setSize(Math.ceil(w/4),Math.ceil(h/4));
     const ratio=quality===3?.68:.45;
     reflection.setSize(Math.ceil(w*ratio),Math.ceil(h*ratio));
@@ -132,15 +134,15 @@ function drawReflection(){
 // Adapt only the automatic preset. Use shorter downshift and longer recovery
 // windows to avoid oscillation when the phone is thermally constrained.
 let steadyFrames=0;
-function lean(){return quality===1 || quality===0 && scale<=.7}
+function lean(){return quality===1 || quality===0 && scale<=.79}
 function adaptQuality(dt){
     if(quality!==0 || dt<=0 || paused)return;
     frameSum+=Math.min(.1,dt);frameCount++;
-    if(frameCount<20)return;
+    if(frameCount<12)return;
     const mean=frameSum/frameCount;
-    steadyFrames=mean<.024?steadyFrames+frameCount:0;
+    steadyFrames=mean<.022?steadyFrames+frameCount:0;
     let next=scale;
-    if(mean>.039)next=Math.max(.56,scale-(mean>.056?.20:.10));
+    if(mean>.032)next=Math.max(.52,scale-(mean>.048?.24:.12));
     else if(steadyFrames>=120){next=Math.min(1,scale+.06);steadyFrames=0}
     if(next!==scale){scale=next;sizeTargets()}
     frameCount=frameSum=0;
@@ -157,10 +159,10 @@ function renderCity(dt){
     wetUniforms.reflecting.value=quality>=2;
     if(quality===3)sunlightPass();
     if(quality>=2)drawReflection();
-    renderer.setRenderTarget(lean()?null:colorFrame);
+    renderer.setRenderTarget(quality<2?null:colorFrame);
     renderer.render(scene,camera);
     if(quality===3)scatter();
-    if(!lean()){
+    if(quality>=2){
         drawPass(extract,colorFrame,softA,1/colorFrame.width,1/colorFrame.height);
         drawPass(blur,softA,softB,1/softA.width,0);
         drawPass(blur,softB,softA,0,1/softB.height);

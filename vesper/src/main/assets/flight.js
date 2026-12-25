@@ -4,7 +4,7 @@ const keys={}, pos=new T.Vector3();
 let yaw=0,speed=0,turn=0,paused=false,cell='',time=0,prev=0;
 let pitch=-.105,lookId,lookY;
 window.addEventListener('pointerdown',e=>{
-    if(paused || e.target.closest('button,#zone'))return;
+    if(paused || lesson.active || e.target.closest('button,#zone'))return;
     lookId=e.pointerId;lookY=e.clientY;
 });
 window.addEventListener('pointermove',e=>{
@@ -15,7 +15,7 @@ window.addEventListener('pointermove',e=>{
 });
 window.addEventListener('pointerup',e=>{if(lookId===e.pointerId)lookId=null});
 let reverseDelay=0,lookBack=false,lastHud=-1,width,height,stickId;
-const career={credits:0,motor:0,brakes:0,vertical:0,body:1,escapes:0,longest:0,slides:0,bestSlide:0};
+const career={hp:100,credits:0,motor:0,brakes:0,vertical:0,body:1,escapes:0,longest:0,slides:0,bestSlide:0};
 function reset(){
     pos.set(0,83,0);
     pitch=-.105;yaw=0;cell='';
@@ -27,12 +27,14 @@ try{
     if(data){
         seed=data.seed;pos.fromArray(data.pos);yaw=data.yaw;
         for(const k of Object.keys(career))if(Number.isFinite(data.career?.[k]))career[k]=data.career[k];
+        career.hp=clamp(Math.round(career.hp),1,100);
         if(!bodies[career.body])career.body=1;
     }
 }catch(e){}
 if(!safe(pos.x,pos.y,pos.z))reset();
 // Keep the old save's inactive fields intact for installs upgraded from 0.10.
 function save(){
+    if(lesson.active)return;
     try{
         const data=JSON.parse(localStorage.vesper2||'{}');
         data.seed=seed;data.pos=pos.toArray();data.yaw=yaw;
@@ -41,20 +43,23 @@ function save(){
     }catch(e){}
 }
 function release(){
-    cancelSlide();center();lookBack=false;lookId=null;reverseDelay=0;pedals.clear();
+    if(!lesson.active || lesson.stage<1)cancelSlide();
+    center();lookBack=false;lookId=null;reverseDelay=0;pedals.clear();
     for(const id of ['gas','brake','drift'])$(id).classList.remove('held');
     for(const k in keys)keys[k]=false;
 }
 window.suspendFlight=()=>{
     leaveObservation();
+    $('desk').disabled=$('street').disabled=$('view').disabled=lesson.active;
     save();release();paused=true;
     document.body.classList.add('paused');
     document.body.classList.remove('in-panel');
     $('terminal').hidden=true;
     $('menu').hidden=false;
     $('notice').hidden=true;
-    $('next').disabled=!!cityPatrol.target;
-    $('status').textContent='Город '+seed+'   /   '+career.credits+' кр.   /   Отрывов '+career.escapes+'   /   Рекорд заноса '+career.bestSlide+' м';
+    $('training').disabled=$('challenge').disabled=$('next').disabled=!!cityPatrol.target || lesson.active;
+    $('status').textContent='Город '+seed+'   /   '+career.credits+' кр.   /   Отрывов '+career.escapes+
+        (meter.fps?'   /   '+meter.fps+' FPS   /   '+renderer.domElement.width+' × '+renderer.domElement.height:'');
     muteDrive();
 };
 $('pause').onclick=suspendFlight;
@@ -75,6 +80,7 @@ $('next').onclick=()=>{
 window.onblur=release;
 // Android Back exits only when a second press is made on the pause menu.
 window.vesperBack=()=>{
+    if(lesson.active && !paused){endLesson(true);return true}
     if(!terminal.hidden || observing)resumeFlight();
     else if(paused)return false;
     else suspendFlight();
@@ -86,6 +92,7 @@ window.onkeydown=e=>{
         if(!window.vesperBack())resumeFlight();
         return;
     }
+    if(lesson.active && ['KeyJ','KeyC','KeyB'].includes(e.code))return;
     if(e.code==='KeyJ' && !e.repeat && !observing){terminal.hidden?openTerminal():resumeFlight();return}
     if(e.code==='KeyC' && !e.repeat && (!paused || observing))observing?nextAngle():setView(!chase);
     if(paused)return;
@@ -191,9 +198,10 @@ function updateDistrict(){
     }
 }
 function move(dt){
-    if(dt){
+    if(dt && lesson.active)practice(dt);
+    else if(dt){
         pilot(dt);
-        cityWatch(dt);
+        cityWatch(dt);serviceHull();
         recordTrails(dt);
     }
     updateDistrict();
@@ -207,6 +215,7 @@ function display(){
     shade.addColorStop(.68,'#03071a00');shade.addColorStop(1,'#03071ade');
     g.fillStyle=shade;g.fillRect(0,0,w,h);
     g.textAlign='center';g.font='bold 14px monospace';
+    if(lesson.active){drawLesson(w,h);cockpit(w,h);return}
     // Heading-up radar of the surrounding city blocks.
     const r=Math.min(46,h*.105);
     g.save();g.translate(w-r-22,h*.22+r*.6);
@@ -225,15 +234,27 @@ function display(){
     cityRadar(w,h,w-r-22,h*.22+r*.6,r);
     cockpit(w,h);
 }
+// Report the recent in-flight frame rate in the pause menu, excluding pauses.
+const meter={frames:0,seconds:0,fps:0};
 function frame(ms){
     const delta=prev?Math.max(0,(ms-prev)/1000):tick;
     prev=ms;
     if(observing){
         observeStreet(delta);
     }else if(!paused){
-        advance(delta);
+        if(delta>0){
+            meter.frames++;meter.seconds+=delta;
+            if(meter.seconds>=1){
+                meter.fps=Math.round(meter.frames/meter.seconds);
+                meter.frames=meter.seconds=0;
+            }
+        }
+        advance(lesson.active && lesson.stage===3?delta*.55:delta);
         if(!paused){
-            followCamera(delta);showPatrol();drawEffects();
+            followCamera(delta);
+            if(lesson.active)patrolRoot.visible=false;
+            else showPatrol();
+            drawEffects();
             if(time>=noticeUntil)$('notice').hidden=true;
             mixDrive();
             vehicles();
@@ -245,7 +266,7 @@ function frame(ms){
 }
 window.addEventListener('DOMContentLoaded',()=>{
     lastPose.copy(pos);lastYaw=yaw;
-    fitBody();
+    fitBody();initLesson();
     move(0);
     forecast(0,true);
     resize();

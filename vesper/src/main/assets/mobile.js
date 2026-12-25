@@ -1,0 +1,87 @@
+// Auto and Economy draw straight into the sRGB canvas. Keep the facade atlas,
+// sunlight and fog, with a much smaller shader and no intermediate framebuffers.
+const studioCity=towers.material,studioSky=sky.material;
+const streetShader=new T.ShaderMaterial({
+    uniforms:wetUniforms,
+    vertexShader:climateGLSL+`
+        attribute vec4 spec;
+        varying vec4 paint;
+        varying vec3 world,normal0,size0;
+        varying vec2 face;
+        varying float sun;
+        void main(){
+            paint=spec;normal0=normal;
+            world=(instanceMatrix*vec4(position,1.)).xyz;
+            size0=vec3(instanceMatrix[0].x,instanceMatrix[1].y,instanceMatrix[2].z);
+            vec3 local=position*size0;
+            face=vec2(dot(local,vec3(normal.z,0.,-normal.x)),local.y);
+            sun=max(0.,dot(normal,solar))*sunlightPower();
+            gl_Position=projectionMatrix*viewMatrix*vec4(world,1.);
+        }`,
+    fragmentShader:climateGLSL+`
+        uniform sampler2D towers,arcade,neon;
+        varying vec4 paint;
+        varying vec3 world,normal0,size0;
+        varying vec2 face;
+        varying float sun;
+        void main(){
+            vec3 view=world-cameraPosition;
+            float d=length(view);
+            view/=max(.1,d);
+            vec3 c=paint.rgb;
+            float side=abs(normal0.y),style=paint.a;
+            vec3 light=vec3(.29,.145,.072)*sun;
+            if(style>3.5){
+                float id=floor(style-3.5);
+                vec2 uv=clamp(face/vec2(30.,15.)+.5,.005,.995);
+                c=texture2D(neon,(uv+vec2(mod(id,2.),floor(id*.5)))*.5).rgb*1.14;
+            }else if(style>2.5){
+                vec2 uv=vec2(fract(face.x/16.7),clamp(face.y/4.56+.5,.01,.99));
+                uv.y=(uv.y+mod(floor(face.x/16.7)+2.,4.))*.25;
+                c=texture2D(arcade,uv).rgb*.95;
+            }else if(style>1.5 || (world.y<5.1 && normal0.y>.5)){
+                vec2 q=world.xz*.002;
+                vec3 reflection=texture2D(river,vec2(q.x+q.y,.5-.28*view.y)).rgb;
+                c=reflection*(.3+.38*rainfall+.22*abs(view.z))+vec3(.02,.032,.06);
+                if(style<1.5){
+                    float across=size0.x>size0.z?world.z:world.x;
+                    c+=vec3(.42,.28,.09)*step(abs(mod(across+50.,100.)-50.),.12)*step(.45,fract((world.x+world.z)*.18));
+                }
+            }else if(style<.5 && side<.5){
+                float id=step(.49,fract(dot(floor(world.xz*.01),vec2(.71,.34))));
+                vec2 uv=fract(vec2(face.x/18.,world.y/18.25));
+                uv.y=.081+.91*uv.y;
+                float width=abs(normal0.x)>.5?size0.z:size0.x;
+                float edge=min(width*.5-abs(face.x),size0.y*.5-abs(face.y));
+                vec3 pane=texture2D(towers,(uv+vec2(id,1.))*.5).rgb;
+                float rim=1.-abs(dot(normal0,view));
+                pane=pane*vec3(.82,.93,1.08)+vec3(.08,.14,.21)*rim*rim+light;
+                c=mix(paint.rgb*.15,pane,smoothstep(.04,.94,edge));
+            }else if(style>.5 && max(max(c.x,c.y),c.z)>.65){
+                c=c*1.1+.125;
+            }else{
+                vec2 uv=side>.5?world.xz:face;
+                vec3 panel=texture2D(towers,fract(uv*.12)*.5).rgb;
+                c=panel*vec3(.31,.38,.48)+c*.16+light*.64;
+            }
+            float fog=extinction(d,.46*world.y+.54*cameraPosition.y);
+            gl_FragColor=vec4(mix(c,mistColor(view),fog),1.);
+        }`
+});
+const skyShader=new T.ShaderMaterial({
+    side:T.BackSide,depthWrite:false,uniforms:wetUniforms,
+    vertexShader:studioSky.vertexShader,
+    fragmentShader:climateGLSL+`
+        varying vec3 v;
+        void main(){
+            vec3 n=normalize(v);
+            float lat=asin(n.y)*.31831;
+            vec2 uv=vec2(atan(n.x,-n.z)*.159155+.56358,clamp((lat*.414+max(0.,lat-.095)*.88+.08594)*1.7067,.02,.997));
+            vec3 cloud=texture2D(sunset,uv).rgb;
+            float d=distance(solar,n);
+            vec3 c=mix(vec3(.02,.034,.09)+cloud.b*.13,cloud*vec3(1.,.72,.8),daylight);
+            c=mix(c,vec3(.1,.17,.26)*(.55+.84*cloud.b),storm);
+            c+=sunlightPower()*vec3(1.,.58,.22)*(.48*exp(-d*7.)+1.6*(1.-smoothstep(.013,.015,d)));
+            gl_FragColor=vec4(mix(mistColor(n),c,smoothstep(-.075,.13,n.y)),1.);
+        }`
+});
