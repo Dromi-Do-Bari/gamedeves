@@ -6,13 +6,22 @@
 body{margin:0;overflow:hidden;background:#080919;color:white;font:600 clamp(11px,1.55vw,16px) system-ui;letter-spacing:1px}
 #scene,#hud{position:absolute;inset:0;width:100%;height:100%;pointer-events:none}
 header,footer{position:absolute;left:4%;right:4%;display:flex;align-items:center;justify-content:space-between;text-shadow:0 2px 6px #020415}
-header{top:5%}footer{bottom:6%;pointer-events:none}
+header{top:5%}footer{bottom:6%;justify-content:flex-end;pointer-events:none}
 small{display:block;color:#81fff1;letter-spacing:2px;font: bold .76em monospace;margin-bottom:4px}
 b{font-size:1.55em;letter-spacing:3px;font-style:italic}
-button,#stick{pointer-events:auto;color:white;background:#09102888;border:1px solid #90e7ff70;border-radius:12px;padding:12px;font:inherit;letter-spacing:1px}
-#stick{width:26vmin;height:26vmin;border-radius:50%;display:grid;place-items:center;background:radial-gradient(circle,#05132844,#10193499)}
-#knob{width:45%;height:45%;border:2px solid #92fff8;background:#4ffffe40;border-radius:50%;box-shadow:0 0 18px #00d9ff55}
-#lift button{display:block;margin-top:8px;font-size:1.6em;width:16vmin;height:13vmin;padding:0}
+button{pointer-events:auto;color:white;background:#09102888;border:1px solid #90e7ff70;border-radius:12px;padding:12px;font:inherit;letter-spacing:1px}
+#zone{position:absolute;bottom:0;left:0;width:50%;height:50%}
+#hint{position:absolute;bottom:16%;left:10%;color:#eaffff;text-shadow:0 1px 5px #000;background:#09152abb;border-left:2px solid #78fbea;padding:9px 13px}
+#wheel{position:absolute;width:37vmin;transform:translate(-50%,-50%);pointer-events:none;filter:drop-shadow(0 2px 6px #041332)}
+#pedals{display:flex;align-items:end;gap:3vmin}
+#pedals button{width:24vmin;height:21vmin;padding:0;border-radius:4vmin;font-weight:900;background:#061322d9;border:2px solid currentColor}
+#pedals span{display:block;font:800 .85em system-ui;margin-top:4px}
+#pedals #gas{color:#74ffe0;height:26vmin;background:#073338de;font-size:1.16em}
+#brake{color:#ff879d}
+#pedals button.held{box-shadow:inset 0 0 30px currentColor;transform:scale(.94)}
+#info{position:absolute;left:50%;bottom:0;transform:translateX(-50%);white-space:nowrap}
+#race{border-color:#ffe28c;color:#ffe28c}
+#route{text-align:center;background:#060b2299;padding:7px 12px;border-radius:8px}
 button:active{background:#228f9d}
 #menu{position:absolute;inset:0;background:#060a1dda;text-align:center;display:flex;flex-direction:column;justify-content:center;align-items:center;gap:12px}
 #menu[hidden]{display:none}
@@ -23,10 +32,21 @@ h1,p{margin:0}p{line-height:1.8;color:#cedaf6}
 <canvas id="scene"></canvas><canvas id="hud"></canvas>
 <header><div><small>V E S P E R</small><b id="district"></b></div>
 <div id="route"></div><button id="pause">II</button></header>
-<footer><div id="stick"><div id="knob"></div></div><div id="info"></div>
-<div id="lift"><button id="up">▲</button><button id="down">▼</button></div></footer>
+<div id="zone"><div id="hint"><small>КОСНИТЕСЬ ЗДЕСЬ</small>↔ Поворот　↕ Высота</div></div>
+<div id="wheel" hidden>
+<svg viewBox="0 0 160 160" fill="none" stroke-linecap="round">
+<circle cx="80" cy="80" r="69" fill="#04112688" stroke="#83eaff55"/>
+<path d="M80 24V136" stroke="#a4fff8" stroke-dasharray="2 6"/>
+<path d="M74 24L80 18L86 24 M74 136L80 142L86 136" stroke="#fff" stroke-width="2"/>
+<g id="rim"><path d="M19 80A61 61 0 0 1 141 80 M21 63L80 80L139 63" stroke="#0a142a" stroke-width="15"/>
+<path d="M19 80A61 61 0 0 1 141 80 M21 63L80 80L139 63" stroke="#72ffeb" stroke-width="7"/>
+<path d="M80 14V25" stroke="#ff658d" stroke-width="6"/></g>
+<circle id="knob" cx="80" cy="80" r="10" fill="#0c253e" stroke="white" stroke-width="4"/>
+</svg></div>
+<footer><div id="info"></div><div id="pedals">
+<button id="brake">ТОРМОЗ<span>ЗАДНИЙ ХОД</span></button><button id="gas">ГАЗ</button></div></footer>
 <div id="menu" hidden><h1>VESPER</h1><p id="status"></p>
-<p>Левый стик — тяга и поворот · ▲ ▼ — высота<br>Пролетайте через кольца или исследуйте город свободно.<br>Обзор — проведите по экрану вверх или вниз. Клавиатура — WASD и Q / E</p>
-<div><button id="resume">Продолжить</button> <button id="next">Новый город</button></div></div>
+<p>Слева внизу ведите палец в стороны для поворота, вверх и вниз для смены высоты.<br>Для заднего хода удерживайте тормоз после остановки.<br>Спринт — пройдите пять колец на время.</p>
+<div><button id="resume">Продолжить</button> <button id="race">Спринт</button> <button id="next">Новый город</button></div></div>
 <script>if (!document.createElement('canvas').getContext('webgl2')) {document.body.innerHTML="<p style=padding:10%>Для полёта нужен WebGL 2. Обновите Android System WebView и перезапустите игру.</p>";}</script><script src="three.min.js"></script><script src="world.js"></script><script src="flight.js"></script>
 </html>

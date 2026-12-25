@@ -1,10 +1,10 @@
 const hud=$('hud'), g=hud.getContext('2d');
 const clamp=(v,l,h)=>Math.max(l,Math.min(h,v));
 const keys={}, pos=camera.position;
-let yaw=0,speed=0,turn=0,thrust=0,count=0,paused=false,cell='',time=0,prev=0;
+let yaw=0,speed=0,turn=0,count=0,paused=false,cell='',time=0,prev=0;
 let pitch=-.105,lookId,lookY;
 window.addEventListener('pointerdown',e=>{
-    if(paused || e.target.closest('button,#stick'))return;
+    if(paused || e.target.closest('button,#zone'))return;
     lookId=e.pointerId;lookY=e.clientY;
 });
 window.addEventListener('pointermove',e=>{
@@ -24,17 +24,50 @@ try{
     const data=JSON.parse(localStorage.vesper1);
     if(data){seed=data.seed;pos.fromArray(data.pos);goal.fromArray(data.goal);yaw=data.yaw;count=data.count;}
 }catch(e){}
+// The sprint temporarily borrows the camera. Never overwrite the free-flight save.
+let flight=null,elapsed=0,running=false,best=0;
+const course=[[0,83,-290],[300,110,-300],[300,60,-600],[0,90,-600],[0,130,-1000]];
+function toggleRace(){
+    if(flight){
+        pos.copy(flight.pos);goal.copy(flight.goal);
+        ({count,yaw,pitch}=flight);
+        flight=null;cell='';speed=0;
+    }else{
+        save();
+        flight={pos:pos.clone(),goal:goal.clone(),yaw,pitch,count};
+        reset();elapsed=0;running=false;
+        try{best=Number(localStorage['sprint5:'+seed])||0}catch(e){best=0}
+    }
+    message=0;lastHud=-1;release();$('resume').click();
+}
+$('race').onclick=toggleRace;
+function finish(){
+    const record=!best || elapsed<best;
+    if(record){
+        best=elapsed;
+        try{localStorage['sprint5:'+seed]=best}catch(e){}
+    }
+    const result=(record?'Новый рекорд':'Финиш')+' · '+elapsed.toFixed(2)+' с   /   Лучшее '+best.toFixed(2)+' с';
+    toggleRace();suspendFlight();
+    $('status').textContent=result;
+    $('resume').textContent='Свободный полёт';
+}
 function save(){
+    if(flight)return;
     try{localStorage.vesper1=JSON.stringify({seed,pos:pos.toArray(),goal:goal.toArray(),yaw,count});}catch(e){}
 }
 function release(){
-    turn=thrust=0;stickId=null;$('knob').style.transform='';
+    center();lookId=null;reverseDelay=0;pedals.clear();
+    for(const id of ['gas','brake'])$(id).classList.remove('held');
     for(const k in keys)keys[k]=false;
 }
 window.suspendFlight=()=>{save();release();paused=true;$('menu').hidden=false;
+    $('race').textContent=flight?'Выйти из спринта':'Спринт';
+    $('resume').textContent='Продолжить';
+    $('next').hidden=!!flight;
     $('status').textContent='Код города '+seed+'   /   Колец пройдено '+count;};
 $('pause').onclick=suspendFlight;
-$('resume').onclick=()=>{paused=false;$('menu').hidden=true};
+$('resume').onclick=()=>{paused=false;prev=performance.now();$('menu').hidden=true};
 $('next').onclick=()=>{
     if(!confirm('Сгенерировать другой город? Текущий маршрут и счёт сбросятся.'))return;
     seed=Math.floor(Math.random()*999999);reset();save();$('resume').click();
@@ -46,20 +79,59 @@ window.onkeydown=e=>{
     if(e.code==='Escape'&&!e.repeat)paused?$('resume').click():suspendFlight();
 };
 window.onkeyup=e=>keys[e.code]=false;
-const stick=$('stick');
+const zone=$('zone'),wheel=$('wheel');
+let originX,originY,lift=0,reverseDelay=0;
+function axis(delta){
+    const range=clamp(height*.14,38,86);
+    return Math.sign(delta)*clamp((Math.abs(delta)-7)/(range-7),0,1);
+}
 function drag(e){
     if(e.pointerId!==stickId)return;
-    const r=stick.getBoundingClientRect();
-    turn=clamp((e.clientX-r.left-r.width/2)/(r.width*.36),-1,1);
-    thrust=clamp((r.top+r.height/2-e.clientY)/(r.height*.36),-1,1);
-    $('knob').style.transform='translate('+turn*70+'%,'+(-thrust*70)+'%)';
+    turn=axis(e.clientX-originX);
+    lift=axis(originY-e.clientY);
+    $('rim').setAttribute('transform','rotate('+turn*68+' 80 80)');
+    $('knob').setAttribute('cy',80-lift*46);
 }
-stick.onpointerdown=e=>{stickId=e.pointerId;stick.setPointerCapture(stickId);drag(e)};
-stick.onpointermove=drag;
-stick.onlostpointercapture=e=>{if(e.pointerId===stickId){stickId=null;turn=thrust=0;$('knob').style.transform=''}};
-for(const [id,key] of [['up','KeyE'],['down','KeyQ']]){
-    $(id).onpointerdown=e=>{$(id).setPointerCapture(e.pointerId);keys[key]=true};
-    $(id).onlostpointercapture=()=>keys[key]=false;
+zone.onpointermove=drag;
+zone.onpointerdown=e=>{
+    if(paused || stickId!=null)return;
+    stickId=e.pointerId;
+    zone.setPointerCapture(stickId);
+    originX=e.clientX;originY=e.clientY;
+    $('hint').hidden=true;
+    wheel.hidden=false;
+    wheel.style.left=originX+'px';
+    wheel.style.top=originY+'px';
+    drag(e);
+};
+function center(){
+    turn=lift=0;stickId=null;wheel.hidden=true;
+}
+zone.onlostpointercapture=e=>{if(e.pointerId===stickId)center()};
+const pedals=new Map();
+for(const id of ['gas','brake']){
+    const button=$(id);
+    button.onpointerdown=e=>{
+        if(paused || pedals.has(id))return;
+        pedals.set(id,e.pointerId);
+        button.setPointerCapture(e.pointerId);
+        button.classList.add('held');
+    };
+    button.onlostpointercapture=e=>{
+        if(pedals.get(id)!==e.pointerId)return;
+        pedals.delete(id);button.classList.remove('held');
+        if(id==='brake')reverseDelay=0;
+    };
+}
+function drive(dt){
+    if(pedals.has('brake') || keys.KeyS){
+        if(speed>0)speed=Math.max(0,speed-90*dt);
+        else if((reverseDelay+=dt)>.32)speed=Math.max(-20,speed-28*dt);
+    }else{
+        reverseDelay=0;
+        if(pedals.has('gas') || keys.KeyW)speed=Math.min(58,speed+dt*(speed<0?85:35));
+        else speed=Math.sign(speed)*Math.max(0,Math.abs(speed)-dt*19);
+    }
 }
 function resize(){
     width=innerWidth;height=innerHeight;
@@ -115,11 +187,12 @@ function vehicles(){
     cars.instanceMatrix.needsUpdate=cars.instanceColor.needsUpdate=true;
 }
 function move(dt){
-    const steer=turn+(keys.KeyD?1:0)-(keys.KeyA?1:0);
+    const steer=clamp(turn+(keys.KeyD?1:0)-(keys.KeyA?1:0),-1,1);
     yaw+=steer*dt*1.6;
-    speed+=(clamp(thrust+(keys.KeyW?1:0)-(keys.KeyS?1:0),-1,1)*58-speed)*(1-Math.exp(-dt*3.5));
+    drive(dt);
+    if(flight && (speed || steer || lift || keys.KeyE || keys.KeyQ))running=true;
     const dx=Math.sin(yaw)*speed*dt,dz=-Math.cos(yaw)*speed*dt;
-    const y=clamp(pos.y+((keys.KeyE?1:0)-(keys.KeyQ?1:0))*dt*35,9,310);
+    const y=clamp(pos.y+clamp(lift+(keys.KeyE?1:0)-(keys.KeyQ?1:0),-1,1)*dt*35,9,310);
     if(safe(pos.x,y,pos.z))pos.y=y;
     if(safe(pos.x+dx,pos.y,pos.z))pos.x+=dx;
     if(safe(pos.x,pos.y,pos.z+dz))pos.z+=dz;
@@ -133,11 +206,16 @@ function move(dt){
     }
     if(goal.distanceTo(pos)<13){
         count++;message=time+1.6;
+        if(flight){
+            if(count===course.length){finish();return}
+            goal.fromArray(course[count]);
+        }else{
         const a=Math.round(yaw/(Math.PI/2))+Math.floor(hash(count,87)*3)-1;
         goal.set(Math.round(pos.x/100)*100+Math.round(Math.sin(a*Math.PI/2))*400,
             35+Math.floor(hash(count,42)*115),
             Math.round(pos.z/100)*100-Math.round(Math.cos(a*Math.PI/2))*400);
         save();
+        }
     }
     ring.position.copy(goal);ring.lookAt(pos);
 }
@@ -184,11 +262,12 @@ function display(){
     g.fillStyle='#ffdd66';g.beginPath();g.arc(Math.sin(dir)*Math.min(r-5,distance*r/245),-Math.cos(dir)*Math.min(r-5,distance*r/245),3,0,7);g.fill();
     g.fillStyle='white';g.fillText('▲',0,5);g.restore();
     if(time-lastHud<.1)return;lastHud=time;
-    $('route').textContent='◈ '+count+'   /   ЦЕЛЬ '+Math.round(goal.y)+' м';
-    $('info').innerHTML='<small>ВЫСОТА '+Math.round(pos.y)+' М</small>'+Math.round(Math.abs(speed)*3.6)+' км/ч';
+    $('route').textContent=(flight?count+'/5   '+(running?elapsed.toFixed(1)+' с':'СТАРТ'):'◈ '+count)+'   /   ЦЕЛЬ '+Math.round(goal.y)+' м';
+    $('info').innerHTML='<small>ВЫСОТА '+Math.round(pos.y)+' М</small>'+(speed<0?'R  ':'')+Math.round(Math.abs(speed)*3.6)+' км/ч';
 }
 function frame(ms){
-    const dt=Math.min(.06,(ms-prev)/1000);prev=ms;
+    const delta=Math.max(0,(ms-prev)/1000),dt=Math.min(.06,delta);prev=ms;
+    if(!paused && flight && running)elapsed+=delta;
     if(!paused){time+=dt;move(dt);vehicles();renderer.render(scene,camera);display()}
     requestAnimationFrame(frame);
 }
