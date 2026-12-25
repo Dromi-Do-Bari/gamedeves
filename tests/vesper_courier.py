@@ -11,7 +11,9 @@ def run():
                                     args=['--no-sandbox', '--enable-unsafe-swiftshader'])
         page = browser.new_page(viewport={'width': 800, 'height': 380},
                                 has_touch=True, is_mobile=True)
-        page.set_default_timeout(12000)
+        page.set_default_timeout(30000)
+        # Software WebGL can starve the input queue. Presets have their own rendering tests.
+        page.add_init_script('localStorage.vesperQuality="1"')
         errors = []
         page.on('pageerror', lambda error: errors.append(str(error)))
         # Load the v0.3 format, including an existing ring route.

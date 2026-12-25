@@ -1,7 +1,7 @@
 // Quarter-resolution glow keeps bright sources soft without blurring the geometry.
-const presets=['Авто','Экономия','Высокая'];
+const presets=['Авто','Экономия','Средняя','Высокая'];
 let quality=0,scale=1,frameSum=0,frameCount=0;
-try{quality=clamp(parseInt(localStorage.vesperQuality)||0,0,2)}catch(e){}
+try{quality=clamp(parseInt(localStorage.vesperQuality)||0,0,presets.length-1)}catch(e){}
 const target=(depthBuffer=false)=>new T.WebGLRenderTarget(1,1,{depthBuffer,colorSpace:T.SRGBColorSpace});
 const colorFrame=target(true),softA=target(),softB=target(),reflection=target(true);
 const screenCamera=new T.OrthographicCamera(-1,1,1,-1,0,2);
@@ -43,18 +43,24 @@ function drawPass(material,input,out,x=0,y=0){
     renderer.render(passScene,screenCamera);
 }
 function sizeTargets(){
-    const cap=[1320,900,1750][quality];
-    const factor=Math.min(devicePixelRatio*(quality===2?1.35:1),cap/width,Math.sqrt(cap*cap*.57/width/height))*scale;
+    const cap=[1320,900,1750,2020][quality];
+    const factor=Math.min(devicePixelRatio*(quality===3?1.55:quality===2?1.35:1),cap/width,Math.sqrt(cap*cap*.57/width/height))*scale;
     const w=Math.round(width*factor),h=Math.round(height*factor);
     renderer.setSize(w,h,false);
-    colorFrame.samples=quality===2?Math.min(renderer.capabilities.maxSamples,4):0;
+    colorFrame.samples=quality>=2?Math.min(renderer.capabilities.maxSamples,4):0;
     colorFrame.setSize(quality===1?1:w,quality===1?1:h);
     for(const rt of [softA,softB])rt.setSize(Math.ceil(w/4),Math.ceil(h/4));
-    reflection.setSize(Math.ceil(w*.45),Math.ceil(h*.45));
+    const ratio=quality===3?.68:.45;
+    reflection.setSize(Math.ceil(w*ratio),Math.ceil(h*ratio));
+    if(quality!==3 && surfaceUniforms.sunDepth.value){
+        sunlightTarget.dispose();
+        surfaceUniforms.sunDepth.value=null;
+    }
+    surfaceMode();shadowDirty=true;
     $('quality').textContent='Графика · '+presets[quality];
 }
 $('quality').onclick=()=>{
-    quality=(quality+1)%3;cell='';scale=1;frameCount=frameSum=0;
+    quality=(quality+1)%presets.length;cell='';scale=1;frameCount=frameSum=0;
     try{localStorage.vesperQuality=quality}catch(e){}
     sizeTargets();
 };
@@ -63,7 +69,13 @@ const refDir=new T.Vector3();
 function drawReflection(){
     const cam=reflectedCamera;
     cam.projectionMatrix.copy(camera.projectionMatrix);
-    cam.position.copy(camera.position);cam.position.y=1-cam.position.y;
+    // A single planar pass favours wet asphalt when looking along a road,
+    // smoothly returning to sea level as the camera moves up or over the canals.
+    const {x,y,z}=camera.position;
+    const edge=Math.min(Math.abs(x-100*Math.round(x/100)),Math.abs(z-100*Math.round(z/100)));
+    const road=quality===3?clamp((16-edge)/9,0,1)*clamp((60-y)/32,0,1):0;
+    wetUniforms.mirrorLevel.value=.5+road*4.5;
+    cam.position.copy(camera.position);cam.position.y=2*wetUniforms.mirrorLevel.value-y;
     cam.up.set(0,1,0).applyQuaternion(camera.quaternion);cam.up.y*=-1;
     camera.getWorldDirection(refDir);refDir.y*=-1;
     cam.lookAt(refDir.add(cam.position));cam.updateMatrixWorld();
@@ -111,9 +123,11 @@ function renderCity(dt){
     }
     wetUniforms.clock.value=time;
     rain.material.uniforms.wind.value.set(1-speed*Math.sin(yaw),-23-motion.vertical,speed*Math.cos(yaw)).multiplyScalar(.018);
-    rainGeo.setDrawRange(0,[1800,680,3000][quality]);
-    wetUniforms.reflecting.value=quality===2;
-    if(quality===2)drawReflection();
+    if(observing)rain.material.uniforms.wind.value.set(.018,-.414,0);
+    rainGeo.setDrawRange(0,[1800,680,3000,3000][quality]);
+    wetUniforms.reflecting.value=quality>=2;
+    if(quality===3)sunlightPass();
+    if(quality>=2)drawReflection();
     renderer.setRenderTarget(quality===1?null:colorFrame);
     renderer.render(scene,camera);
     if(quality!==1){

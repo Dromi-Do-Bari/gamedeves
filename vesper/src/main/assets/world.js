@@ -26,7 +26,7 @@ function safe(x,y,z){
     if(b.water) return true;
     const dx=Math.abs(x-b.x), dz=Math.abs(z-b.z);
     if(bridge(Math.floor(x/100),Math.round(z/100)) && Math.abs(z-Math.round(z/100)*100)<46 && Math.abs(y-46)<5 && dx<9) return false;
-    if(y<16 && dx<42 && dz<42) return false;
+    if(y<19 && dx<42 && dz<42) return false;
     if(y<b.h+6 && dx<b.w/2+5 && dz<b.d/2+5) return false;
     return b.port || !(y<b.h+31 && dx<10 && dz<10);
 }
@@ -60,6 +60,7 @@ offsets.sort(([a,b],[c,d])=>a*a+b*b-c*c-d*d);
 let citySeed;
 const streetLights=[];
 function generate(cx,cz){
+    shadowDirty=true;
     if(seed!==citySeed){tiles.clear();citySeed=seed}
     for(const [key,t] of tiles)if(Math.abs(t.i-cx)>7||Math.abs(t.j-cz)>7)tiles.delete(key);
     streetLights.length=0;
@@ -127,6 +128,9 @@ function buildTile(i,j){
     }
     box(x,6,z,78,12,78,0x151830);
     box(x,11,z,79,.6,79,col);
+    // A continuous shopping gallery leaves room for both pedestrian lanes.
+    box(x,14.28,z,66.8,4.56,66.8,col,3);
+    box(x,16.7,z,68,.32,68,0x243147);
     const tiers=type===3?4:type===0?3:2;
     for(let l=0;l<tiers;l++){
         const size=1-l*.12;

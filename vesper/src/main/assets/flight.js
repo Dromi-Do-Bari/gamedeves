@@ -26,6 +26,8 @@ try{
     const data=JSON.parse(localStorage.vesper1);
     if(data){seed=data.seed;pos.fromArray(data.pos);goal.fromArray(data.goal);yaw=data.yaw;count=data.count;Object.assign(career,data.career);}
 }catch(e){}
+// A 0.5 save can be inside the new shop canopy.
+if(pos.y<19 && !safe(pos.x,pos.y,pos.z))pos.y=19;
 // The sprint temporarily borrows the camera. Never overwrite the free-flight save.
 let flight=null,elapsed=0,running=false,best=0;
 const course=[[0,83,-290],[300,110,-300],[300,60,-600],[0,90,-600],[0,130,-1000]];
@@ -64,13 +66,14 @@ function release(){
     for(const k in keys)keys[k]=false;
 }
 window.suspendFlight=()=>{
+    leaveObservation();
     save();release();paused=true;
     document.body.classList.remove('in-panel');
     $('alert').hidden=true;
     $('terminal').hidden=true;
     $('menu').hidden=false;
     $('land').hidden=$('notice').hidden=true;
-    $('desk').hidden=!!flight || !!docking;
+    $('street').hidden=$('desk').hidden=!!flight || !!docking;
     $('race').hidden=!!docking;
     $('race').textContent=flight?'Выйти из спринта':'Спринт';
     $('resume').textContent='Продолжить';
@@ -79,6 +82,7 @@ window.suspendFlight=()=>{
 };
 $('pause').onclick=suspendFlight;
 function resumeFlight(){
+    leaveObservation();
     document.body.classList.remove('in-panel');
     remainder=0;lastPose.copy(pos);lastYaw=yaw;
     paused=false;prev=performance.now();
@@ -94,7 +98,7 @@ window.onblur=release;
 document.addEventListener('visibilitychange',()=>{if(document.hidden)suspendFlight()});
 window.onkeydown=e=>{
     if(!paused && !docking)keys[e.code]=true;
-    if(e.code==='KeyC' && !e.repeat)setView(!chase);
+    if(e.code==='KeyC' && !e.repeat)observing?nextAngle():setView(!chase);
     if(e.code==='Space' && !e.repeat){e.preventDefault();beginLanding()}
     if(e.code==='KeyJ' && !e.repeat && !flight && !docking)paused?resumeFlight():openTerminal();
     if(e.code==='Escape'&&!e.repeat)paused?$('resume').click():suspendFlight();
@@ -170,61 +174,6 @@ function updateLights(){
     beacons.array.set(streetLights);beacons.needsUpdate=true;
     points.setDrawRange(0,streetLights.length/3);
 }
-// Fixed world-space lanes. Recycle a car only after it has left the visible corridor.
-const cars=new T.InstancedMesh(new T.BoxGeometry(),new T.MeshBasicMaterial(),720);
-cars.frustumCulled=false;scene.add(cars);
-const trafficPaint=[0x304668,0x76505b,0x707a8b,0x475179].map(c=>new T.Color(c));
-const headlights=new T.Color(0xcdffff),tailLights=new T.Color(0xff1837),windscreen=new T.Color(0x101a28);
-const lights=new T.BufferGeometry();
-const lightsPosition=new T.BufferAttribute(new Float32Array(144*6),3);
-const lightsColor=new T.BufferAttribute(new Float32Array(144*6),3);
-lights.setAttribute('position',lightsPosition);lights.setAttribute('color',lightsColor);
-const lampGlow=glowCanvas.cloneNode();
-const lg=lampGlow.getContext('2d'),fade=lg.createRadialGradient(32,32,0,32,32,32);
-fade.addColorStop(0,'#fff');fade.addColorStop(.21,'#ffffff8a');fade.addColorStop(1,'#ffffff00');
-lg.fillStyle=fade;lg.fillRect(0,0,64,64);
-const lamps=new T.Points(lights,new T.PointsMaterial({size:7,map:new T.CanvasTexture(lampGlow),
-    vertexColors:true,transparent:true,blending:T.AdditiveBlending,depthWrite:false}));
-lamps.frustumCulled=false;scene.add(lamps);
-function carPart(x,y,z,w,h,d,c){
-    matrix.makeScale(w,h,d).setPosition(x,y,z);
-    cars.setMatrixAt(cars.count,matrix);
-    cars.setColorAt(cars.count++,c);
-}
-function vehicles(){
-    cars.count=0;
-    let light=0;
-    const radius=quality===1?2:4;
-    for(let along=0;along<2;along++){
-        const axis=along?pos.x:pos.z;
-        const base=along?pos.z:pos.x;
-        const center=Math.round(axis/100);
-        for(let lane=center-radius;lane<=center+radius;lane++)for(let j=0;j<8;j++){
-            const id=j+along*8,dir=j%2?1:-1;
-            const path=lane*100+dir*6;
-            const t=hash(lane,id,35)*800+time*dir*(23+hash(lane,id,37)*21);
-            const v=t-800*Math.round((t-base)/800);
-            const x=along?path:v,z=along?v:path;
-            const height=19+Math.floor(j/2)*24+along*8;
-            // Traffic yields above the player, with a continuous falloff at 32 m.
-            const gap=(x-pos.x)**2+(z-pos.z)**2;
-            const proximity=Math.max(0,1-gap/1024);
-            const y=height+proximity*proximity*8*Math.exp(-((pos.y-height)**2)/54);
-            carPart(x,y,z,along?2.65:6,.96,along?6:2.65,trafficPaint[(j+lane)&3]);
-            carPart(x,y+.74,z,along?2.1:3.6,.64,along?3.6:2.1,windscreen);
-            for(let s=-1;s<=1;s+=2){
-                const ax=x+(along?0:s*dir*3),az=z+(along?s*dir*3:0);
-                const tint=s>0?headlights:tailLights;
-                carPart(ax,y,az,along?2.44:.21,.28,along?.21:2.44,tint);
-                lightsPosition.setXYZ(light,ax,y,az);
-                lightsColor.setXYZ(light++,tint.r,tint.g,tint.b);
-            }
-        }
-    }
-    lights.setDrawRange(0,light);
-    lightsColor.needsUpdate=lightsPosition.needsUpdate=true;
-    cars.instanceMatrix.needsUpdate=cars.instanceColor.needsUpdate=true;
-}
 function move(dt){
     if(docking)approach(dt);
     else pilot(dt);
@@ -299,7 +248,9 @@ function display(){
 function frame(ms){
     const delta=prev?Math.max(0,(ms-prev)/1000):tick;
     prev=ms;
-    if(!paused){
+    if(observing){
+        observeStreet(delta);
+    }else if(!paused){
         advance(delta);
         if(!paused){
             followCamera(delta);

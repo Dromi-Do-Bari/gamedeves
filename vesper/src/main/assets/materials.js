@@ -44,9 +44,9 @@ function makeRooms(){
     map.anisotropy=Math.min(4,renderer.capabilities.getMaxAnisotropy());
     return map;
 }
-const wetUniforms={
-    clock:{value:0},grit:{value:makeNoise()},rooms:{value:makeRooms()},
-    mirror:{value:null},mirrorVP:{value:new T.Matrix4()},inMirror:{value:false},reflecting:{value:false}
+const wetUniforms={...surfaceUniforms,
+    clock:{value:0},grit:{value:makeNoise()},rooms:{value:makeRooms()},shops:{value:makeArcade()},
+    mirror:{value:null},mirrorLevel:{value:.5},mirrorVP:{value:new T.Matrix4()},inMirror:{value:false},reflecting:{value:false}
 };
 const atmosphere=`
 uniform sampler2D grit;
@@ -109,17 +109,18 @@ const towers=new T.InstancedMesh(geo,new T.ShaderMaterial({
     localPos=position*span;
     gl_Position=projectionMatrix*viewMatrix*world;
  }`,
- fragmentShader:atmosphere+`
+ fragmentShader:atmosphere+surfaceGLSL+`
  varying vec4 s; varying vec3 p,n,localPos,span;
- uniform sampler2D rooms,mirror;
+ uniform sampler2D rooms,mirror,shops;
  uniform mat4 mirrorVP;
+ uniform float mirrorLevel;
  uniform bool inMirror,reflecting;
  vec3 wet(vec3 view,float water){
     vec2 rip=p.xz*vec2(.024,.043)+clock*.003;
     float wave=grain(rip)+.45*grain(rip*4.2)-.72;
     vec3 rv=reflect(view,vec3(0.,1.,0.));
     vec3 env=haze(rv);
-    vec4 q=mirrorVP*vec4(p.x,.5,p.z,1.);
+    vec4 q=mirrorVP*vec4(p.x,mirrorLevel,p.z,1.);
     vec2 at=q.xy/q.w*.5+.5;
     at+=vec2(.005,.019)*wave*(.27+water);
     if(reflecting && all(greaterThan(at,vec2(0.))) && all(lessThan(at,vec2(1.)))){
@@ -162,13 +163,24 @@ const towers=new T.InstancedMesh(geo,new T.ShaderMaterial({
         c+=mask*rib*vec3(.045,.055,.074);
         c+=s.rgb*.26*exp(-yEdge/2.)+s.rgb*.13*exp(-edge*.68);
         c*=.72+.28*smoothstep(8.,75.,p.y);
+    }else if(s.a>2.5){
+        float u=dot(vec3(n.z,0.,-n.x),localPos)/16.7+2.;
+        float row=mod(floor(u)+floor((p.x-localPos.x)*.01)+floor((p.z-localPos.z)*.03)+step(.5,n.x),4.);
+        vec2 uv=vec2(fract(u),clamp(localPos.y/4.56+.5,.006,.994));
+        vec4 glass=texture2D(shops,vec2(.5+uv.x*.5,(row+uv.y)*.25));
+        vec2 v=vec2(dot(vec3(n.z,0.,-n.x),view),view.y);
+        vec2 rear=clamp(uv+v*vec2(.086,.21)/max(.4,-dot(view,n)),.006,.994);
+        vec3 store=texture2D(shops,vec2(rear.x*.5,(row+rear.y)*.25)).rgb;
+        c=mix(store,glass.rgb,glass.a);
+        c+=haze(reflect(view,n))*.24*(1.-glass.a);
+        c*=.93-.54*smoothstep(70.,265.,dist);
     }else if(s.a>1.5){
         c=wet(view,1.);
     }else if(s.a>.5 && max(max(c.x,c.y),c.z)>.65){
         c=c*.91+.20;
     }else if(n.y>.5 && p.y<5.1){
         c=wet(view,0.);
-        float side=min(abs(localPos.x),abs(localPos.z));
+        float side=abs(span.x>span.z?localPos.z:localPos.x);
         float line=step(side,.13)*step(.51,fract((p.x+p.z)*.15));
         c+=line*vec3(.55,.38,.17);
     }else{
@@ -182,6 +194,9 @@ const towers=new T.InstancedMesh(geo,new T.ShaderMaterial({
             c+=haze(rv)*(.16+.48*pow(1.-abs(view.y),4.))*(.6+.5*rough);
         }
     }
+    if(detail && !inMirror && (s.a<.5 || max(max(s.r,s.g),s.b)<.65)){
+        c=shadeSurface(c,p,n,view,s.a,dist,span);
+    }
     float fog=1.-exp(-dist*(.00135+dist*.0000039));
     vec3 mist=haze(view)+vec3(.02,.08,.105)*(1.-smoothstep(5.,90.,p.y));
     c=mix(c,mist,fog);
@@ -190,4 +205,4 @@ const towers=new T.InstancedMesh(geo,new T.ShaderMaterial({
  }`
 }),10000);
 towers.frustumCulled=false;
-scene.add(towers);
+towers.layers.enable(2);scene.add(towers);

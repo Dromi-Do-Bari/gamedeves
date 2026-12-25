@@ -1,4 +1,4 @@
-"""Frame-independent flight, glancing collisions and the three graphics presets."""
+"""Frame-independent flight, glancing collisions and the four graphics presets."""
 import os
 from playwright.sync_api import sync_playwright
 
@@ -44,7 +44,7 @@ def main():
             const oldTile=tiles.get('0,0');
             generate(1,0);
             if(oldTile!==tiles.get('0,0') || tiles.size>225)throw Error('Streaming');
-            for(let i=0;i<3;i++){
+            for(let i=0;i<4;i++){
                 frame(1200+i*16);
                 if(renderer.getContext().getError())throw Error('WebGL error '+quality);
                 suspendFlight();
@@ -52,10 +52,10 @@ def main():
                 $('view').click();
                 resumeFlight();
             }
-            if(chase || quality!==0)throw Error('Settings');
+            if(!chase || quality!==0)throw Error('Settings');
         }""")
         page.reload()
-        assert page.evaluate('!chase && quality===0')
+        assert page.evaluate('chase && quality===0')
         assert not errors, errors
         print('OK: collision, steering, streaming, WebGL modes, camera and preferences')
         browser.close()
