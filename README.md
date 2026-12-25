@@ -1,6 +1,6 @@
 # Orbit Tap
 
-[Скачать APK](https://github.com/Dromi-Do-Bari/gamedeves/releases/download/v0.1.0/OrbitTap-0.1.0.apk) · [Релизы](https://github.com/Dromi-Do-Bari/gamedeves/releases/latest)
+[Скачать APK](https://raw.githubusercontent.com/Dromi-Do-Bari/gamedeves/d35ff15e28cbf252fdc5a0b257e843df6cdacd05/OrbitTap-0.1.0.apk) · [Релизы](https://github.com/Dromi-Do-Bari/gamedeves/releases/latest)
 
 Аркада для Android 6.0 и новее. Коснитесь экрана, чтобы начать. Каждое следующее касание переключает орбиту. Обходите красные препятствия, чтобы заработать очки. Скорость постепенно растёт. Рекорд сохраняется на устройстве.
 
