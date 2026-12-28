@@ -54,7 +54,7 @@ const townShader=new T.ShaderMaterial({
         vec3 eye=normalize(d),r=reflect(eye,n);
         float len=length(d),rim=pow(max(0.,1.-abs(dot(n,eye))),3.);
         float sun=max(0.,dot(n,solar))*sunlightPower();
-        float light=detail && len<155.?lightAt(P+n*.22):.62;
+        float light=.62;
         vec3 c=tint*(.27+.11*daylight+.24*max(n.y,0.));
         c+=sun*tint*vec3(.87,.54,.31)*light;
         float fabric=step(9.5,finish);
@@ -70,7 +70,6 @@ const townShader=new T.ShaderMaterial({
             c+=vec3(.18,.45,.56)*max(0.,-n.y)*.32;
         }
         c+=vec3(.16,.27,.39)*rim;
-        if(detail && len<100.)c+=localLight(P,n)*(.26+tint*.38);
         // Warm storefront bounce on the side of the jacket facing the glass.
         if(fabric>.5){
             vec2 rel=mod(P.xz,100.)-50.;

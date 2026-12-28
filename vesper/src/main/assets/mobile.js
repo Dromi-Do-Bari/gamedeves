@@ -1,6 +1,6 @@
-// A single geometry pass feeds the edge filter in Auto and Economy.
+// A single geometry pass feeds the edge filter for all four pixel densities.
 // Keep the facade atlas, reflected horizon, low fog and sunset lighting.
-const studioCity=towers.material,studioSky=sky.material;
+
 const streetShader=new T.ShaderMaterial({
     uniforms:wetUniforms,
     vertexShader:climateGLSL+facingBoxGLSL+`
@@ -101,7 +101,7 @@ const streetShader=new T.ShaderMaterial({
 });
 const skyShader=new T.ShaderMaterial({
     side:T.BackSide,depthWrite:false,uniforms:wetUniforms,
-    vertexShader:studioSky.vertexShader,
+    vertexShader:`varying vec3 v;void main(){v=position;gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.);}`,
     fragmentShader:climateGLSL+`
         varying vec3 v;
         void main(){
@@ -115,6 +115,15 @@ const skyShader=new T.ShaderMaterial({
             c=mix(c,vec3(.1,.17,.26)*(.55+.84*cloud.b),storm);
             c+=sunlightPower()*vec3(1.,.58,.22)*(.67*exp(-d*6.)+1.6*(1.-smoothstep(.013,.015,d)));
             c=mix(mistColor(n),c,smoothstep(-.075,.13,n.y));
+            // A banded disc behind the skyline, anchored to the sky.
+            float bars=smoothstep(.15,.24,fract((n.y-solar.y)*64.+.5));
+            float disk=(1.-smoothstep(.078,.081,d))*sunlightPower();
+            c=mix(c,mix(vec3(1.,.23,.27),vec3(1.,1.,.63),smoothstep(-.075,.04,n.y-solar.y)),
+                disk*mix(bars,1.,smoothstep(-.015,.01,n.y-solar.y)));
             gl_FragColor=vec4(c*c,1.);
         }`
 });
+const towers=new T.InstancedMesh(geo,streetShader,20000);
+towers.frustumCulled=false;
+const sky=new T.Mesh(new T.SphereGeometry(1300,20,12),skyShader);
+sky.renderOrder=10;scene.add(towers,sky);

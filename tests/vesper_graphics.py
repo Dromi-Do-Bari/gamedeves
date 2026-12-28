@@ -60,11 +60,11 @@ def main():
             let partial=0;
             for(let y=1;y<size-1;y++)for(let x=0;x<size;x++){
                 const r=pixels[4*(y*size+x)];
-                if(x<4)check(r<2,'flat shadow');
+                if(x<4)check(r<80 && pixels[4*(y*size+x)+2]>r,'violet ink');
                 if(x>27)check(r>200,'flat highlight');
-                if(r>12 && r<200)partial++;
+                if(r>85 && r<200)partial++;
             }
-            check(partial>=20 && partial<130,'diagonal antialiasing');
+            check(partial>=20 && partial<150,'diagonal antialiasing '+partial);
             renderer.setRenderTarget(null);result.dispose();texture.dispose();
             resetBudget();
             const previousScale=scale;
@@ -78,7 +78,21 @@ def main():
             check(lean() && stable===scale && recoveryWindow===240,'prevent oscillation');
             draw();
             window.compact=renderer.domElement.style.transform;
-            check(compact.startsWith('scale('),'composited scene');
+            check(!compact && renderer.getViewport(new T.Vector4()).z===colorFrame.width,'fixed canvas');
+            // A 120Hz display should enqueue 60 complete frames. A busy GPU
+            // keeps the last image intact, does not move the simulation clock.
+            resetPacing();
+            let rendered=0;
+            for(let i=0;i<120;i++)if(canPresent(100+i*1000/120,flightGL))rendered++;
+            check(rendered===60,'high-refresh pacing');
+            const pending={};fences[fenceIndex]=pending;
+            const mock={TIMEOUT_EXPIRED:1,clientWaitSync:(sync,flags,timeout)=>{
+                check(sync===pending && !flags && !timeout,'non-blocking fence');
+                return 1;
+            }};
+            const saved=prev;
+            check(!canPresent(1200,mock) && prev===saved,'backpressure');
+            fences[fenceIndex]=null;resetPacing();
             window.startState=[pos.toArray(),time,career.hp,career.credits,quality];
         }""")
         page.tap('#pause')
@@ -123,7 +137,7 @@ def main():
         page.locator('#poses button').nth(3).tap()
         page.evaluate("""()=>{
             const poses=()=>JSON.stringify([craft.position,craft.rotation,craft.visible,
-                camera.position,camera.quaternion,sky.position,wetUniforms.reflecting.value]);
+                camera.position,camera.quaternion,sky.position,wetUniforms.clock.value]);
             const before=poses();
             draw();
             check(photo.pose===3 && lens.far===1600 && lineOfSight(pos,lens.position),'city view');
@@ -160,7 +174,7 @@ def main():
             for(let i=0;i<2;i++){
                 suspendFlight();$('quality').click();resumeFlight();draw();
                 if(i===0)check(screenQuad.material===resolveEdges,'economy smoothing');
-                else check(screenQuad.material===compose && colorFrame.samples>=2,'multisampling');
+                else check(screenQuad.material===resolveEdges && !colorFrame.samples,'shared filter');
             }
         }""")
         assert not errors, errors[:2]

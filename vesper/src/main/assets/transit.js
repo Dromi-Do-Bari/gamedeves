@@ -159,15 +159,10 @@ let lampCount=0;
 const streetForward=new T.Vector3();
 const trafficView=new T.Frustum(),trafficSphere=new T.Sphere();
 function inView(x,y,z,r){
-    // Retain reflected traffic for the two presets with a second camera.
     if(observing)return !behindView(x,z,r);
     trafficSphere.center.set(x,y,z);trafficSphere.radius=r;
-    if(quality<2)return trafficView.intersectsSphere(trafficSphere);
-    return !behindView(x,z,r) &&
-        (trafficView.intersectsSphere(trafficSphere) || mirrorFrustum.intersectsSphere(trafficSphere));
+    return trafficView.intersectsSphere(trafficSphere);
 }
-// A vertical reflection keeps the same horizontal heading. Only trim instances
-// behind both cameras, and keep the full circle when looking up or down.
 function behindView(x,z,margin){
     return (x-camera.position.x)*streetForward.x+(z-camera.position.z)*streetForward.z < -margin;
 }
@@ -198,7 +193,6 @@ function transitVehicle(id,x,y,z,along,dir,paint,street=false){
 function vehicles(){
     for(const m of townsfolk)m.count=0;
     camera.getWorldDirection(streetForward);
-    if(quality>=2)prepareReflection();
     trafficView.setFromProjectionMatrix(matrix.multiplyMatrices(camera.projectionMatrix,camera.matrixWorldInverse));
     if(Math.abs(streetForward.y)>.24)streetForward.set(0,0,0);
     rescue.count=lampCount=skids.count=0;
@@ -212,7 +206,7 @@ function vehicles(){
             // Stacked sky lanes have distinct crossing altitudes.
             const horizon=lean()?170:quality===0?258:415;
             if(Math.abs(lane*100-axis)>horizon+18)continue;
-            for(let j=0;j<8;j++){
+            for(let j=0;!run && j<8;j++){
                 sampleLane(laneSample,lane,along,j,base);
                 const {path,dir,kind,t,spacing,at:v,y}=laneSample;
                 const line=j+along*8,total=spacing===800?1:3;

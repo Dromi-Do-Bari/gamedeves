@@ -182,7 +182,7 @@ function cityWatch(dt){
     c.lock=clamp(c.lock+dt*(exposed?.28:-.46),0,1);
     if(c.lock>=1)endChase(c,true);
 }
-const distantCruisers=[null,buildCar(1,true).geometry,buildCar(2,true).geometry];
+const distantCruisers=[buildCar(0,true).geometry,buildCar(1,true).geometry,buildCar(2,true).geometry];
 // One beacon batch for every visible officer, including the grille lights.
 const strobes=new T.InstancedMesh(new T.BoxGeometry(),new T.MeshBasicMaterial(),cityPatrol.units.length*4);
 // Instance colours must exist before compiling the shared beacon shader.

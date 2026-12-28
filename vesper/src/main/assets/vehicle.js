@@ -186,13 +186,11 @@ function buildCar(body=1,distant=false){
             gl_Position=projectionMatrix*viewMatrix*vec4(p,1.);
         }`,
         defines:{PILOT:1},
-        fragmentShader:atmosphere+lightingGLSL+bodyOptics+`
+        fragmentShader:climateGLSL+lightingGLSL+`
         uniform float braking,power;uniform vec3 livery,impactOrigin;
-        uniform float blast;
+        uniform float blast,clearSun,clock;
         varying vec3 color0,p,n,body;varying float mode;
         void main(){
-            // Emissive panels have their own final colour. Skip the lacquer,
-            // shadow filter and skyline ray on lamps and turbine blades.
             vec3 c;
             if(mode>1.5){
                 c=color0*(mode<2.5?1.2:mode<3.5?.92+.72*braking:.84+.66*power);
@@ -200,63 +198,26 @@ function buildCar(body=1,distant=false){
                 vec3 view=normalize(p-cameraPosition);
                 vec3 normal=normalize(n);
                 if(dot(normal,view)>0.)normal=-normal;
-                float wet=grain(body.xz*1.6+body.y);
-                vec2 cells=vec2(body.x+body.y,body.z-body.y)*36.;
-                vec2 bead=fract(cells)-.5;
-                float radius=grain((floor(cells)+.5)/256.)*.39;
-                float water=smoothstep(.04,.25,radius)*(1.-smoothstep(.0,.3,length(bead)));
-                normal=normalize(normal+vec3(bead.x,.13,bead.y)*water*.66*rainfall);
+                // Hard bands of key light, cyan bounce and a two-tone reflected sky.
                 vec3 r=reflect(view,normal);
-                float rim=pow(max(0.,1.-abs(dot(view,normal))),4.);
-                float glass=step(.5,mode);
-                float facing=max(0.,dot(normal,solar));
-                #ifdef PILOT
-                float sun=sunlightPower()*(detail?lightAt(p+normal*.27):clearSun);
-                #else
-                float sun=sunlightPower()*.71;
-                #endif
-                c=color0*(.18+.26*max(0.,normal.y)+.07*wet)*vec3(.69,.78,.93);
-                c+=color0*vec3(1.,.52,.23)*sun*facing*.78;
-                if(mode<.5 && color0.r>.49 && color0.b>.58){
-                    c*=livery;
-                    // Clear coat over metallic paint with a fine, rain-darkened flake layer.
-                    float flake=grain(body.xz*4.5+body.y*2.);
-                    c+=livery*(.095*flake+.075)*(1.-rainfall*.37);
-                }
-                vec3 env=environment(r,p)*.93;
-                vec3 sky=mix(mistColor(r),mix(vec3(.027,.057,.18),vec3(.33,.51,.8),daylight),smoothstep(0.,.86,r.y));
-                env=mix(env,sky,smoothstep(.03,.48,r.y));
-                #ifdef PILOT
-                float highlight=max(0.,dot(r,solar));
-                env+=sun*vec3(1.,.53,.145)*(1.26*pow(highlight,11.)+1.9*pow(highlight,64.));
-                if(mode<1.5)env=bodyReflection(p,r,env);
-                float horizon=1.-smoothstep(.018,.105,abs(r.y-.12));
-                float glow=1.-smoothstep(.024,.23,abs(r.y+.6));
-                env+=vec3(.12,.58,1.)*(horizon*.54+glow*.38);
-                c+=env*(.32+.51*rim+.23*glass+.08*rainfall);
-                c+=sun*vec3(1.,.53,.142)*rim*.2;
-                #else
-                c+=env*(.19+.57*rim+.28*glass+.04*rainfall);
-                #endif
-                c+=vec3(1.,.68,.37)*pow(max(0.,dot(r,solar)),105.)*sun;
-                c+=vec3(.72,.065,.09)*pow(max(0.,dot(r,normalize(vec3(-1.,.55,.2)))),9.);
-                c+=vec3(.04,.59,.95)*pow(max(0.,dot(r,normalize(vec3(1.,.1,.2)))),10.);
-                c+=vec3(.04,.47,.89)*max(0.,-normal.y)*.39;
-                // Wet glass has a sharper reflection, dark gasket and a defroster edge.
-                if(mode>.5 && mode<1.5 && body.z<-.83){
-                    float seal=smoothstep(.88,.97,abs(body.x)-.1*(-body.z-1.));
-                    c=mix(c*.58+env*(.2+.22*rim),vec3(.025,.037,.058),seal);
-                }
-                // Rough clear coat with a second, sharp specular lobe.
-                vec3 halfRay=normalize(solar-view);
-                float spec=pow(max(0.,dot(normal,halfRay)),mix(112.,310.,wet));
-                c+=vec3(1.,.73,.45)*spec*sun*(.14+.52*rainfall);
+                float edge=1.-abs(dot(view,normal));
+                float facing=dot(normal,solar);
+                float sun=sunlightPower()*clearSun;
+                float key=.32+.27*step(.12,normal.y)+.16*step(.75,normal.y);
+                vec3 paint=color0;
+                if(mode<.5 && color0.r>.49 && color0.b>.58)paint*=livery;
+                c=paint*(vec3(.69,.78,1.)*key+vec3(1.,.54,.21)*sun*step(.22,facing)*.64);
+                vec3 env=mix(vec3(.09,.046,.2),vec3(.085,.42,.68),step(.04,r.y));
+                env+=vec3(.32,.43,.48)*step(.48,r.y);
+                c+=env*(.19+.23*edge);
+                if(mode>.5)c=env*.59+vec3(.22,.38,.51)*step(.31,r.y);
+                // Opposite edges catch different banks of neon signs.
+                vec3 strip=mix(vec3(1.,.14,.36),vec3(.09,.94,1.),step(0.,r.x));
+                c+=strip*(.51*smoothstep(.62,.85,edge)+.34*(1.-smoothstep(.038,.085,abs(r.y-.13))));
+                c+=vec3(1.,.84,.39)*smoothstep(.88,.97,dot(r,solar))*sun;
+                c*=1.-.55*smoothstep(.85,.96,edge);
                 c+=vec3(1.,.36,.08)*blast/(1.+.14*dot(p-impactOrigin,p-impactOrigin));
                 c+=patrolFlash(p,normal);
-                // Compress bright metal before the 8-bit colour attachment clips it.
-                #ifdef PILOT
-                c=c*(1.+c*.13)/(1.+c*.49);
-                #endif
             }
             // Segmented radial heat exchanger, a bright rim and a dark turbine hub.
             if(mode>3.5 && body.z>3.1){

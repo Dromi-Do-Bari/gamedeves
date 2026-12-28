@@ -1,10 +1,11 @@
 const hud=$('hud'), g=hud.getContext('2d');
 const clamp=(v,l,h)=>Math.max(l,Math.min(h,v));
 const keys={}, pos=new T.Vector3();
+let run=null;
 let yaw=0,speed=0,turn=0,paused=false,cell='',time=0,prev=0;
 let pitch=-.105,lookId,lookY;
 window.addEventListener('pointerdown',e=>{
-    if(paused || lesson.active || e.target.closest('button,#zone'))return;
+    if(run || paused || lesson.active || e.target.closest('button,#zone'))return;
     lookId=e.pointerId;lookY=e.clientY;
 });
 window.addEventListener('pointermove',e=>{
@@ -15,7 +16,7 @@ window.addEventListener('pointermove',e=>{
 });
 window.addEventListener('pointerup',e=>{if(lookId===e.pointerId)lookId=null});
 let reverseDelay=0,lookBack=false,lastHud=-1,width,height,stickId;
-const career={hp:100,credits:0,motor:0,brakes:0,vertical:0,body:1,escapes:0,longest:0,slides:0,bestSlide:0};
+const career={selected:0,wins:0,finishes:0,bests:{},medals:{},hp:100,credits:0,motor:0,brakes:0,vertical:0,body:1,escapes:0,longest:0,slides:0,bestSlide:0};
 function reset(){
     pos.set(0,83,0);
     pitch=-.105;yaw=0;cell='';
@@ -27,6 +28,11 @@ try{
     if(data){
         seed=data.seed;pos.fromArray(data.pos);yaw=data.yaw;
         for(const k of Object.keys(career))if(Number.isFinite(data.career?.[k]))career[k]=data.career[k];
+        for(const k of ['medals','bests']){
+            const records=data.career?.[k];
+            career[k]=records && typeof records==='object'?{...records}:{};
+        }
+        if(!Number.isInteger(career.selected) || career.selected<0 || career.selected>2)career.selected=0;
         career.hp=clamp(Math.round(career.hp),1,100);
         if(!bodies[career.body])career.body=1;
     }
@@ -37,7 +43,7 @@ function save(){
     if(lesson.active)return;
     try{
         const data=JSON.parse(localStorage.vesper2||'{}');
-        data.seed=seed;data.pos=pos.toArray();data.yaw=yaw;
+        data.seed=seed;data.pos=(run?run.home.pos:pos).toArray();data.yaw=run?run.home.yaw:yaw;
         data.career={...data.career,...career};
         localStorage.vesper2=JSON.stringify(data);
     }catch(e){}
@@ -50,6 +56,9 @@ function release(){
 }
 window.suspendFlight=()=>{
     closePhoto();leaveObservation();
+    $('championship').hidden=true;
+    $('raceMenu').disabled=lesson.active || !!cityPatrol.target;
+    resetPacing();
     $('desk').disabled=$('street').disabled=$('view').disabled=lesson.active;
     save();release();paused=true;
     document.body.classList.add('paused');
@@ -72,7 +81,7 @@ function resumeFlight(){
     remainder=0;lastPose.copy(pos);lastYaw=yaw;
     document.body.classList.remove('paused');
     paused=false;prev=performance.now();
-    clockDebt=0;
+    clockDebt=0;resetPacing();
     meter.bins.fill(0);meter.frames=meter.seconds=0;
     $('menu').hidden=$('terminal').hidden=true;
     lastHud=-1;
@@ -85,6 +94,9 @@ $('next').onclick=()=>{
 window.onblur=release;
 // Android Back exits only when a second press is made on the pause menu.
 window.vesperBack=()=>{
+    if(!$('championship').hidden){closeGrid();return true}
+    if(!paused && cinemaActive()){skipScene();return true}
+    if(!paused && run?.phase==='result'){freeFlight();return true}
     if(photo.active){closePhoto();return true}
     if(lesson.active && !paused){endLesson(true);return true}
     if(!terminal.hidden || observing)resumeFlight();
@@ -98,7 +110,18 @@ window.onkeydown=e=>{
         if(!window.vesperBack())resumeFlight();
         return;
     }
-    if(photo.active)return;
+    if(photo.active || !$('championship').hidden)return;
+    if(!paused && !run && !e.repeat && e.code==='KeyR'){openGrid();return}
+    if(run && e.code==='KeyJ')return;
+    if(run && !paused && (e.code==='Space' || e.code==='Enter')){
+        e.preventDefault();
+        if(!e.repeat){
+            if(cinemaActive())skipScene();
+            else if(run.phase==='result')beginRace(career.selected,true);
+            else useBoost();
+        }
+        return;
+    }
     if(lesson.active && ['KeyJ','KeyC','KeyB'].includes(e.code))return;
     if(e.code==='KeyJ' && !e.repeat && !observing){terminal.hidden?openTerminal():resumeFlight();return}
     if(e.code==='KeyC' && !e.repeat && (!paused || observing))observing?nextAngle():setView(!chase);
@@ -161,6 +184,7 @@ function releasePedal(id){
     if(!name)return;
     pedalBounds=null;pedals.delete(name);$(name).classList.remove('held');
     if(name==='brake')reverseDelay=0;
+    if(run)run.thumbNitro=false;
 }
 function pressPedal(name,id){
     pedalBounds=null;pedals.set(name,id);$(name).classList.add('held');
@@ -175,10 +199,17 @@ for(const name of ['gas','brake','drift']){
     };
     button.onpointermove=e=>{
         const current=pedalFor(e.pointerId);
-        if(!current || current==='brake' || paused)return;
-        const next=current==='gas'?'drift':'gas';
+        if(!current || current==='brake' || paused || (run && $('nitro').hidden))return;
+        const next=current==='gas'?(run?'nitro':'drift'):'gas';
         const r=pedalTarget(next);
-        if(e.clientX<r.left || e.clientX>r.right || e.clientY<r.top || e.clientY>r.bottom || pedals.has(next))return;
+        if(e.clientX<r.left || e.clientX>r.right || e.clientY<r.top || e.clientY>r.bottom || pedals.has(next)){
+            if(run)run.thumbNitro=false;
+            return;
+        }
+        if(run){
+            if(!run.thumbNitro){run.thumbNitro=true;useBoost()}
+            return;
+        }
         releasePedal(e.pointerId);pressPedal(next,e.pointerId);
     };
     button.onpointercancel=e=>{if(pedalFor(e.pointerId)==='drift')cancelSlide()};
@@ -238,7 +269,8 @@ function updateDistrict(){
     }
 }
 function move(dt){
-    if(dt && lesson.active)practice(dt);
+    if(run){pilotRace(dt);if(dt)recordTrails(dt)}
+    else if(dt && lesson.active)practice(dt);
     else if(dt){
         pilot(dt);
         cityWatch(dt);serviceHull();
@@ -253,6 +285,7 @@ function display(){
     g.clearRect(0,0,w,h);
     g.fillStyle=shade;g.fillRect(0,0,w,h);
     g.textAlign='center';g.font='bold 14px monospace';
+    if(run){displayRace(w,h);return}
     if(lesson.active){drawLesson(w,h);cockpit(w,h);return}
     // Heading-up radar of the surrounding city blocks.
     const r=Math.min(46,h*.105);
@@ -342,21 +375,54 @@ function frame(ms){
         advance(lesson.active && lesson.stage===3?dt*.55:dt);
         if(!paused){
             if(steerDirty)paintSteering();
-            followCamera(dt);
-            if(lesson.active)patrolRoot.visible=false;
+            if(run)directRace(dt);else followCamera(dt);
+            if(lesson.active || run)patrolRoot.visible=false;
             else showPatrol();
             drawEffects();
             if(time>=noticeUntil)$('notice').hidden=true;
-            mixDrive();
+            if(run?.phase!=='result')mixDrive();
             vehicles();
             renderCity(dt);
-            if(lesson.active || ms-lastDisplay>=32 || lastHud<0){
+            if(run || lesson.active || ms-lastDisplay>=32 || lastHud<0){
                 display();lastDisplay=ms;
             }
             warmBorder();
         }
     }
-    requestAnimationFrame(frame);
+}
+// Allow two complete submissions in flight. If the driver still owns both,
+// leave the last frame (including its HUD) on screen. Never wait for the GPU
+// on the UI thread, and include skipped refreshes in the next time sample.
+const fences=[null,null];
+let fenceIndex=0,deadline=0;
+function resetPacing(){
+    deadline=0;
+    for(let i=0;i<2;i++){
+        if(fences[i])flightGL.deleteSync(fences[i]);
+        fences[i]=null;
+    }
+}
+function canPresent(ms,gl){
+    if(ms+.85<deadline)return false;
+    const oldest=fences[fenceIndex];
+    if(oldest){
+        if(gl.clientWaitSync(oldest,0,0)===gl.TIMEOUT_EXPIRED)return false;
+        gl.deleteSync(oldest);fences[fenceIndex]=null;
+    }
+    const interval=1000*frameBudget;
+    // Keep absolute phase on 120 Hz panels. Rebase after a missed refresh.
+    deadline=(deadline && ms-deadline<interval*.75?deadline:ms)+interval;
+    return true;
+}
+function presentFlight(ms){
+    requestAnimationFrame(presentFlight);
+    if(document.hidden)return;
+    if(paused && !observing && !(photo.active && photo.dirty))return;
+    if(!paused && run?.phase==='result' && lastHud>=0)return;
+    if(!canPresent(ms,flightGL))return;
+    frame(ms);
+    fences[fenceIndex]=flightGL.fenceSync(flightGL.SYNC_GPU_COMMANDS_COMPLETE,0);
+    fenceIndex^=1;
 }
 window.addEventListener('DOMContentLoaded',()=>{
     lastPose.copy(pos);lastYaw=yaw;
@@ -365,5 +431,5 @@ window.addEventListener('DOMContentLoaded',()=>{
     forecast(0,true);
     resize();
     prepareFlight();
-    requestAnimationFrame(frame);
+    requestAnimationFrame(presentFlight);
 });

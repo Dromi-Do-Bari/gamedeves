@@ -51,7 +51,7 @@ function drawTerminal(){
             btn.setAttribute('aria-pressed',selected);btn.disabled=locked;
         });
     }
-    const tip=locked?'Настройки доступны после погони.':garageOpen?'Кредиты дают за заносы и отрывы от патруля.':'Смена корпуса бесплатна. Улучшения общие.';
+    const tip=locked?'Настройки доступны после погони.':garageOpen?'Зарабатывай на финишах, заносах и отрывах.':'Смена корпуса бесплатна. Улучшения общие.';
     panel.insertAdjacentHTML('beforeend','<p>'+tip+'</p>');
     $('mapCaption').innerHTML='<small>VESPER　/　0'+(career.body+1)+'</small><strong>'+activeHull().name+
         '　·　'+activeHull().kg+' кг</strong>Тормозной путь со 150 км/ч　'+(Math.pow(150/3.6,2)/(2*brakeForce()*ratio())).toFixed(1)+' м';

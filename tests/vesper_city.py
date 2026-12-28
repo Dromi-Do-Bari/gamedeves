@@ -1,4 +1,4 @@
-"""Street life, graphics migration and local texture loading on the Android client."""
+"""Street life, graphics migration and shared pixel pipeline on the Android client."""
 import os
 from playwright.sync_api import sync_playwright
 
@@ -19,7 +19,7 @@ def main():
             career.credits=125;
             speed=18;
             suspendFlight();
-            if($('quality').textContent!=='Графика · Средняя' || surfaceUniforms.detail.value)
+            if($('quality').textContent!=='Графика · Средняя' || colorFrame.samples)
                 throw Error('Legacy quality');
             if($('resume').getBoundingClientRect().bottom>innerHeight)throw Error('Pause menu');
             window.before=localStorage.vesper2;
@@ -39,18 +39,15 @@ def main():
             time=0;forecast(0,true);
         }""")
         page.tap('#quality')
-        page.wait_for_function('surfaceUniforms.texReady.value', polling=100, timeout=60000)
-        assert len(set(textures)) == 5
+        assert not textures
         assert page.evaluate("""quality===3 && $('quality').textContent==='Графика · Высокая'
-            && [surfaceUniforms.albedo,surfaceUniforms.bumps].every(
-                t=>t.value.image.data.length===5*1024*1024*4)""")
+            && towers.material===streetShader && sky.material===skyShader""")
         page.tap('#street')
         page.evaluate("""()=>{
             if(!paused || !observing || corner.water)throw Error('Observation');
             frame(prev+16);
-            if(!surfaceUniforms.sunDepth.value || renderer.getContext().getError())throw Error('Lighting');
-            if(!colorFrame.depthTexture || !compose.uniforms.volumetric.value ||
-               air.width!==Math.ceil(colorFrame.width/4))throw Error('Volume pass');
+            if(colorFrame.depthTexture || colorFrame.samples || screenQuad.material!==resolveEdges ||
+               renderer.getContext().getError())throw Error('Pixel pipeline');
             if(plant.count>plant.instanceMatrix.count || vaporGeo.instanceCount>vents.count ||
                towers.count>towers.instanceMatrix.count)throw Error('Scene capacity');
             window.first=camera.position.toArray();
@@ -81,20 +78,19 @@ def main():
             save();
             if(observing || paused || speed!==18 || before!==localStorage.vesper2)throw Error('Resume');
             suspendFlight();$('quality').click();
-            if(quality || surfaceUniforms.albedo.value || surfaceUniforms.sunDepth.value)
+            if(quality || colorFrame.width!==544)
                 throw Error('Graphics reset');
             for(let i=0;i<3;i++)$('quality').click();
         }""")
-        page.wait_for_function('surfaceUniforms.texReady.value', polling=100, timeout=60000)
         assert page.evaluate("""()=>{
             $('weather').click();$('weather').click();
             resumeFlight();frame(prev+16);
-            return surfaceUniforms.sunDepth.value!==null && !renderer.getContext().getError();
+            return screenQuad.material===resolveEdges && !renderer.getContext().getError();
         }""")
         page.reload()
         assert page.evaluate('quality===3 && career.credits===125 && !observing && weather===2 && climate.rainfall.value===1')
         assert not errors, errors[:2]
-        print('OK: 0.5 migration, local materials, lighting, rain, fog, crowd, six vehicle models, cameras, credits')
+        print('OK: preset migration, two-pass renderer, lighting, rain, fog, crowd, six vehicle models, cameras, credits')
         browser.close()
 
 

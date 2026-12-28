@@ -2,7 +2,7 @@
 
 [Poly Haven](https://polyhaven.com/license) · [CC0 1.0](https://creativecommons.org/publicdomain/zero/1.0/).
 
-The files in `src/main/assets/textures` embed the original 1K JPEG diffuse, OpenGL normal and roughness maps as data URLs. Each script loads locally in Android WebView.
+The files in `archive-textures` embed the original 1K JPEG diffuse, OpenGL normal and roughness maps as data URLs. These materials were used up to version 0.16.0. They are kept outside the APK since 0.17.0.
 
 - [asphalt_02](https://polyhaven.com/a/asphalt_02) · Rob Tuytel
 - [concrete_panels](https://polyhaven.com/a/concrete_panels) · Amal Kumar

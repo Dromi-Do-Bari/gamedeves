@@ -48,12 +48,13 @@ function mixDrive(){
     mix(whine,.008+.00019*v,115+v*3.86+motion.thrust*44);
     mix(wind,v*.0014,320+v*15);
     mix(driveAudio.slip,.14*motion.slide*clamp(Math.abs(motion.lateral)/20,0,1),700+v*33);
-    const danger=cityPatrol.target?clamp(1-cityPatrol.range/165,0,1):0;
+    const danger=run?.active?clamp(1-run.gap/86,0,1):cityPatrol.target?clamp(1-cityPatrol.range/165,0,1):0;
     mix(siren,danger*.069,656+Math.sin(time*7.3)*190);
 }
 function soundFX(type){
     if(!driveAudio || !enabled)return;
-    const fx={boost:[null,2200,240,.49,.21],hit:[null,580,80,.23,.49],
+    const fx={go:['triangle',133,1220,.38,.15],gate:['sine',530,1370,.18,.1],
+        finish:['sine',170,1130,.65,.16],miss:['triangle',195,98,.24,.14],boost:[null,2200,240,.49,.21],hit:[null,580,80,.23,.49],
         caught:['triangle',280,53,.81,.2],escape:['sine',280,920,.47,.12],alert:['sine',456,816,.3,.11]};
     const [wave,start,end,len,volume]=fx[type],a=driveAudio.source(wave),now=driveAudio.ctx.currentTime;
     a.freq.setValueAtTime(start,now);a.freq.exponentialRampToValueAtTime(end,now+len);

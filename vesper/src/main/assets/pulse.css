@@ -1,0 +1,65 @@
+:root{--acid:#e7ff42;--berry:#ff296e;--aqua:#65ffed;--ink:#120e25}
+button,#pedals button,#drift,#info,#signal,#notice{border-radius:3px;font-weight:850;font-style:italic}
+button{background:#140f28dc;cursor:pointer}
+button:active{color:var(--ink);background:var(--aqua)}
+#actions{gap:.7vw}
+#actions button{padding:clamp(7px,2.7vh,15px) clamp(6px,1.3vw,16px);letter-spacing:.3px}
+#actions #races,#raceMenu,#raceNow,#again,#resume{color:var(--ink);background:var(--acid);border-color:var(--acid)}
+#actions #dispatch{background:#191028ec}
+#signal,#info{background:#120c29d9}
+#signal{transform:translateX(-50%) skewX(-6deg)}
+#pedals button,#drift,#nitro{border-radius:3px 12px 3px 12px;font-style:italic;letter-spacing:.03em}
+#pedals #gas{color:var(--acid);background:#201c2ee6}
+#pedals #brake{color:#ff81a2;background:#27132bcc}
+#pedals span,#drift small{font-style:normal}
+#nitro{position:absolute;bottom:35%;right:4%;width:max(116px,32vmin);height:max(40px,12vmin);background:var(--acid);color:var(--ink);padding:0 3px;border:0;font-size:1.28em}
+#nitro span{display:block;font:800 .7em monospace;letter-spacing:1px}
+#nitro.empty{color:#d2c8e3;background:#1a1033d9}
+#nitro.full{background:var(--berry);color:white}
+#skip{position:absolute;right:4%;bottom:3.5%;border:none;font-size:.95em;background:#110d23d9}
+#menu{background:#110826e8}
+#menu h1,#championship h2,#result h2{line-height:.98;font-weight:1000;font-style:italic;letter-spacing:-.05em;transform:skewX(-4deg);margin:0;text-shadow:2px 2px var(--berry)}
+#menu h1{font-size:clamp(20px,7vh,52px)}
+#menu button,#championship button,#result button{border-radius:2px}
+#championship,#result{position:absolute;inset:0;z-index:4;padding:5.7vh 6vw;display:flex;flex-direction:column;justify-content:space-between;
+    background:radial-gradient(ellipse at 87% 45%,#9c104a77,transparent 58%),linear-gradient(112deg,#0f0b20 26%,#241745ee 72%,#2d0829ee)}
+#championship:before,#result:before{content:'';position:absolute;inset:0;pointer-events:none;opacity:.23;background:radial-gradient(#cda5ff 1px,transparent 1.5px) 0 0/6px 6px;mask-image:linear-gradient(115deg,transparent 40%,black)}
+.topline,.launch{display:flex;justify-content:space-between;align-items:center;position:relative}
+#championship h2{font-size:min(5vw,9.3vh)}
+.topline small,#result small{font:bold clamp(9px,2.6vh,19px) monospace;letter-spacing:.14em;color:var(--acid)}
+#routes{display:flex;gap:1.8vw;height:46vh;min-height:0}
+#routes button{flex:1;position:relative;display:flex;flex-direction:column;justify-content:space-between;min-width:0;text-align:left;overflow:hidden;padding:2.5vh 1.7vw;
+    border:2px solid #7d669681;background:linear-gradient(141deg,#18112c 38%,#402657);color:white;letter-spacing:0;transform:skewX(-4deg)}
+#routes button[aria-pressed=true]{border-color:var(--acid);box-shadow:4px 4px var(--acid);background:linear-gradient(132deg,#221237 34%,#9d1751)}
+#routes svg{width:100%;height:46%;overflow:visible}
+#routes small{font:800 clamp(9px,2.7vh,18px) monospace;color:#ffe9fc;letter-spacing:.06em;margin:0}
+#routes strong{font:italic 950 min(5.3vh,2.85vw)/1.12 system-ui;letter-spacing:-.055em;white-space:nowrap}
+#routes span{font:650 clamp(9px,2.85vh,20px) system-ui;color:#c7c0e0}
+#routes button[aria-pressed=true] strong,.launch strong{color:var(--acid)}
+.launch em{color:#ff81a2}
+.launch p{line-height:1.48;letter-spacing:0;font-size:clamp(10px,1.65vw,20px)}
+#raceNow{font-size:clamp(14px,2.65vw,32px);font-weight:950;padding:3.4vh 4vw;transform:skewX(-6deg);box-shadow:4px 4px var(--berry);letter-spacing:-.045em}
+#result{justify-content:center;align-items:start;background:linear-gradient(110deg,#130d25 5%,#200e30e6 50%,#4308405c)}
+#podium{position:relative}
+#result h2{font-size:min(9vw,15vh);color:var(--acid);text-transform:uppercase;text-shadow:3px 4px var(--berry)}
+#prize{margin:5vh 0 1vh;font-size:min(4vw,6vh);letter-spacing:0;font-style:italic;font-weight:900}
+#record{margin-bottom:6vh}
+#podium button{padding:3vh 2.8vw}
+body.paused :is(#skip,#result,#nitro),body.racing :is(header>div:first-child,#dispatch,#signal,#drift,#races,#desk,#training,#challenge,#street,#photoMenu,#next,#raceMenu,#guidance,#chaseStats,#info),
+body:not(.racing) :is(#restart,#leaveRace,#raceGuide),
+body:is([data-phase=intro],[data-phase=outro],[data-phase=result]) :is(header,footer,#zone),
+body.racing:not([data-phase=run]) #backView{display:none!important}
+body.racing header{left:auto}
+body.racing #notice{top:auto;bottom:23%;font-size:.92em}
+@media(max-width:720px){
+    #actions button{font-size:.92em;padding:9px 5px}
+    #signal{left:44%;font-size:.82em;min-width:0}
+    #pause{min-width:32px}
+    header{left:2.7%;right:2.7%}
+    #menu button{letter-spacing:0}
+}
+@media(max-width:560px){
+    body:not(.racing) #backView{display:none}
+    #district{font-size:1.07em}
+    #championship{padding:5vh 4vw}
+}

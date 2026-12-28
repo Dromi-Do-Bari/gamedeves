@@ -93,7 +93,7 @@ arcadeLights();
 const darkroom=new T.ShaderMaterial({
     uniforms:{source:{value:print.texture},depth:{value:print.depthTexture},glow:{value:softA.texture},
         screenSize:{value:screenSize},focus:{value:0},farPlane:{value:105},nozzle:{value:nozzleSpot},key:{value:keySpot},gain:{value:new T.Vector2()}},
-    depthTest:false,depthWrite:false,vertexShader:compose.vertexShader,
+    depthTest:false,depthWrite:false,vertexShader:resolveEdges.vertexShader,
     fragmentShader:`
     varying vec2 v;
     uniform sampler2D source,depth,glow;
@@ -143,14 +143,14 @@ const darkroom=new T.ShaderMaterial({
 // Repack for the photo lens, then invalidate the culling cache for flight.
 function cityExposure(){
     const visible=craft.visible,at=craft.position.clone(),rot=craft.quaternion.clone();
-    const previousSky=sky.position.clone(),reflecting=wetUniforms.reflecting.value;
+    const previousSky=sky.position.clone();
     craft.position.copy(pos);craft.rotation.set(motion.nose,-yaw,motion.bank,'YXZ');
-    craft.visible=true;sky.position.copy(lens.position);wetUniforms.reflecting.value=false;
+    craft.visible=true;sky.position.copy(lens.position);
     repack=true;packCity(lens);
     renderer.setRenderTarget(print);
     renderer.render(scene,lens);
     craft.visible=visible;craft.position.copy(at);craft.quaternion.copy(rot);
-    sky.position.copy(previousSky);wetUniforms.reflecting.value=reflecting;repack=true;
+    sky.position.copy(previousSky);repack=true;
 }
 function framePhoto(){
     const macro=photo.pose===1,city=photo.pose===3;
@@ -203,7 +203,7 @@ function posePhoto(i){
 function openPhoto(){
     photo.origin=!terminal.hidden;
     // Release the multisampled city buffers before allocating a large still.
-    colorFrame.dispose();reflection.dispose();
+    colorFrame.dispose();
     photo.active=true;
     $('photo').hidden=false;$('photo').classList.remove('clean');
     $('photoModel').textContent=activeHull().name.toUpperCase();

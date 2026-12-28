@@ -18,8 +18,8 @@ with sync_playwright() as pw:
         });
     """)
     page.goto(os.getenv('VESPER_URL', 'http://127.0.0.1:8765/'), timeout=90000)
-    assert page.evaluate("""!paused && terminal.hidden && !document.querySelector('#race,#tracks,#skip,#detour')
-        && typeof beginRace==='undefined' && typeof toggleRace==='undefined'
+    assert page.evaluate("""!paused && terminal.hidden && !run && $('championship').hidden && $('skip').hidden
+        && typeof beginRace==='function' && career.bests['731-1']===36
         && pos.x===100 && yaw===1 && career.credits===140 && career.brakes===1""")
     page.tap('#dispatch')
     page.tap('#panel button:last-of-type')

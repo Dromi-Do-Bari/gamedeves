@@ -1,7 +1,7 @@
-"""Optional deterministic framebuffer comparison with Vesper 0.15.0.
+"""Optional deterministic framebuffer comparison with Vesper 0.16.0.
 
-Run both builds on localhost. This compares the 3D framebuffer before the
-browser composites the touch controls, including rain, MSAA and reflections.
+Run both builds on localhost. Check the same simulation and rain, a smaller
+3D framebuffer, preserved scene structure and a visible change of palette.
 """
 import base64
 import os
@@ -24,7 +24,7 @@ SCENES = [
 ]
 
 
-def capture(browser, url):
+def capture(browser, url, legacy=False):
     page = browser.new_page(viewport={'width': 680, 'height': 328})
     errors = []
     page.on('pageerror', lambda e: errors.append(str(e)))
@@ -55,7 +55,8 @@ def capture(browser, url):
     for scene, command in SCENES:
         if scene == 'high':
             page.evaluate("$('quality').click()")
-            page.wait_for_function("surfaceUniforms.texReady.value", polling=100, timeout=90000)
+            if legacy:
+                page.wait_for_function("surfaceUniforms.texReady.value", polling=100, timeout=90000)
         state, triangles, data = page.evaluate(command)
         assert not errors, errors[:2]
         image = Image.open(BytesIO(base64.b64decode(data))).convert('RGB')
@@ -68,14 +69,16 @@ def main():
     with sync_playwright() as pw:
         browser = pw.chromium.launch(executable_path='/usr/bin/chromium',
                                      args=['--no-sandbox', '--enable-unsafe-swiftshader'])
-        previous = capture(browser, os.environ['VESPER_BASELINE_URL'])
+        previous = capture(browser, os.environ['VESPER_BASELINE_URL'], legacy=True)
         current = capture(browser, os.getenv('VESPER_URL', 'http://127.0.0.1:8765/'))
         browser.close()
     for scene, _ in SCENES:
         state, old_count, old_image = previous[scene]
         new_state, count, image = current[scene]
-        assert state == new_state and image.size == old_image.size, scene
-        assert count < old_count, scene
+        assert state[:8] == new_state[:8] and state[-1] == new_state[-1], scene
+        assert image.width < old_image.width and new_state[8] == 0, scene
+        assert count <= old_count, scene
+        old_image = old_image.resize(image.size, Image.Resampling.BILINEAR)
         diff = ImageChops.difference(old_image, image)
         avg = sum(ImageStat.Stat(diff).mean)/3
         # Fraction of pixels with >8 levels of error in any RGB channel.
@@ -84,7 +87,8 @@ def main():
         changed = sum(hist[9:])/sum(hist)
         print(scene, old_count, '->', count, 'RGB mean absolute error',
               round(avg, 5), 'changed pixels (%)', round(changed*100, 4))
-        assert avg < .25 and changed < .005, scene
+        assert 3 < avg < 48 and changed > .18, scene
+        assert min(ImageStat.Stat(image).stddev) > 10, scene
 
 
 if __name__ == '__main__':
