@@ -42,13 +42,21 @@ float sunlightPower(){return daylight*(1.-storm*.955);}
 vec3 mistColor(vec3 ray){
     vec3 base=mix(vec3(.054,.095,.21),vec3(.207,.355,.52),daylight);
     float facing=max(0.,dot(ray,solar));
-    base=mix(base,vec3(.17,.28,.36),storm*.8);
+    base=mix(base,vec3(.205,.31,.485),storm*.86);
     float cube=facing*facing*facing;
-    return base+sunlightPower()*(cube*cube)*vec3(.76,.344,.122);
+    // Broad scattered light fades to a tighter warm lobe around the sun.
+    float lobe=cube*cube;
+    return base+lobe*(sunlightPower()*vec3(.65,.293,.123)*(1.+.39*lobe*lobe)
+                     +storm*vec3(.105,.058,.094));
 }
 float extinction(float d,float y){
-    float layer=exp(-max(0.,y-8.)*.012);
-    return 1.-exp(-d*((.00065+.00185*layer)*(1.+2.8*storm)+d*.0000025));
+    // Integrate an exponential layer along the sightline. Use its continuous
+    // horizontal limit for nearly level flight and clamp below sea level.
+    float a=max(0.,cameraPosition.y)*.019;
+    float b=max(0.,y)*.019;
+    float layer=abs(a-b)<.04?exp(-.5*(a+b)):(exp(-a)-exp(-b))/(b-a);
+    float density=.00062+.0024*layer+storm*(.00115+.0065*layer);
+    return 1.-exp(-max(0.,d-5.)*(density+d*.00000265));
 }
 vec3 environment(vec3 r,vec3 world){
     vec2 uv=vec2(atan(r.x,-r.z)*.159155+.12,asin(clamp(r.y,-1.,1.))*.31831+.5);

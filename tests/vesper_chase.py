@@ -1,6 +1,6 @@
 """Third-wave timing and parity check at full Auto resolution.
 
-Set VESPER_BASELINE_URL to the 0.16.0 server for a paired comparison. Each
+Set VESPER_BASELINE_URL to the 0.17.0 server for a paired comparison. Each
 sample includes a blocking pixel read, so this measures rendering cost, not
 device FPS. Timing is informational. State and workload assertions are strict.
 """
@@ -76,11 +76,11 @@ def main():
                 pair = []
                 for label in (order if i % 2 else reversed(order)):
                     row = pages[label].evaluate('capture()')
-                    size = [544, 262] if label == 'current' else [680, 328]
+                    size = [544, 262]
                     assert row['state'][6:14] == [3, 3, True, 0, 1, *size, 1400], row
                     if i >= 4:
                         logs[label].append(row)
-                    pair.append(row['state'][:11] + row['state'][13:])
+                    pair.append(row['state'])
                 assert pair[0] == pair[-1], 'Mismatched route, quality, health or traffic'
             for page in pages.values():
                 page.close()
@@ -95,7 +95,6 @@ def main():
         if 'baseline' in logs:
             for a, b in zip(logs['baseline'], logs['current']):
                 assert b['triangles'] <= a['triangles'] and b['calls'] <= a['calls']
-                assert b['state'][11]*b['state'][12] < .65*a['state'][11]*a['state'][12]
         assert not errors, errors[:2]
         browser.close()
 

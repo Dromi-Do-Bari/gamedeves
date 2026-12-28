@@ -98,14 +98,15 @@ function resetGrid(){
     $('notice').hidden=true;
 }
 function beginRace(index=career.selected,fast=false){
-    if(lesson.active || cityPatrol.target || !courses[index])return;
+    if(lesson.active || cityPatrol.target || radio.home || !courses[index])return;
+    const investigation=radio.startRace(index);
     $('championship').hidden=true;
     const home=run?run.home:{pos:pos.clone(),yaw,pitch};
     const track=courses[index];
     career.selected=index;
     clearPatrol();resetGrid();
     eventScene.add(strobes);
-    run={track,home,clock:0,d:0,side:0,up:0,place:4,charge:56,boost:0,
+    run={track,home,clock:0,d:0,side:0,up:0,place:4,charge:career.channel===2?72:56,boost:0,investigation,scan:0,passes:0,
         next:0,locks:0,gap:33,hit:0,draft:false,bonus:0,clean:true,alert:0,active:false,
         opponents:[-5.3,1.3,5.5].map((side,i)=>({side,d:[6,14,24][i],v:0,up:0})),
         laneSpeed:0,upSpeed:0};
@@ -122,7 +123,7 @@ function freeFlight(){
     if(!run)return;
     const h=run.home;
     pos.copy(h.pos);({yaw,pitch}=h);
-    run=null;resetGrid();lastHud=-1;
+    run=null;radio.leaveRace();resetGrid();lastHud=-1;
     patrolRoot.add(strobes);
     eventScene.visible=false;patrolLight(null);
     document.body.classList.remove('racing');delete document.body.dataset.phase;
@@ -175,7 +176,7 @@ function raceResult(caught){
         if(!career.bests[k] || career.bests[k]>r.clock){career.bests[k]=r.clock;r.record=true}
     }
     r.best=career.bests[k];r.boost=0;
-    racePhase('outro');save();soundFX(caught?'caught':'finish');
+    radio.finishRace(r);racePhase('outro');save();soundFX(caught?'caught':'finish');
 }
 function nextCorner(track,d){return track.corners.find(c=>c.d>d-22)}
 function cornerLimit(d){return d<38?47:d<85?58:88}
@@ -258,10 +259,11 @@ function pilotRace(dt){
                 impact(r,.16,.51);notify('Удар о заслон');
             }else{r.bonus+=10;r.charge+=12;notify('Чистый проход  +12%')}
         }else if(Math.abs(r.side-gate.side)<2.8 && Math.abs(r.up)<3.8){
+            if(r.investigation)r.scan=Math.min(1,r.scan+.5);
             r.charge+=30;r.bonus+=10;notify('Нитро  +30%');soundFX('gate');
         }
     }
-    r.place=1;r.draft=false;
+    r.place=1;r.draft=r.canPass=false;
     for(let i=0;i<3;i++){
         const bot=r.opponents[i];
         const c=nextCorner(r.track,bot.d);
@@ -276,12 +278,23 @@ function pilotRace(dt){
         bot.up=damp(bot.up,3.8*rise,5,dt);
         const lead=bot.d-r.d;
         if(lead>0)r.place++;
-        if(lead>6 && lead<32 && Math.abs(bot.side-r.side)<2.4 && Math.abs(r.up-bot.up)<2.3)r.draft=true;
+        if(lead>6 && lead<32 && Math.abs(bot.side-r.side)<2.4 && Math.abs(r.up-bot.up)<2.3){
+            r.draft=true;
+            bot.tow=(bot.tow||0)+dt;
+            if(bot.tow>=.35 && !bot.passed){bot.passBy=r.clock+1.85;r.canPass=true}
+        }else bot.tow=0;
+        // A clean pass out of a slipstream can pay once per rival.
+        if(lead<-5.4 && !bot.passed && bot.passBy>=r.clock && !r.hit){
+            bot.passed=true;r.passes++;r.bonus+=15;r.charge+=18;
+            notify('Обгон　+18% нитро　+15 кр.');soundFX('gate');
+        }
         if(Math.abs(lead)<5.4 && Math.abs(bot.side-r.side)<2.78 && Math.abs(r.up-bot.up)<1.56){
+            bot.passBy=0;
             r.laneSpeed=(r.side>=bot.side?1:-1)*9;
             if(!r.hit){r.hit=.45;speed*=.92;soundFX('hit')}
         }
     }
+    if(r.investigation && r.draft)r.scan=Math.min(1,r.scan+dt/1.2);
     r.charge=clamp(r.charge+dt*((r.draft?12:0)+(speed>34?1.9:0)),0,100);
     if(r.clock>=5.2){
         if(!r.active){r.active=true;r.alert=2;soundFX('alert')}

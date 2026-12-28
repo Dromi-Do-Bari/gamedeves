@@ -70,7 +70,7 @@ function crossBlock(c){
             damage(19,point);
             notify('ЭМИ  ·  Потеря тяги');
         }else if(offset<32){
-            c.dodged++;soundFX('escape');notify('Обход кордона  ·  +35 при отрыве');
+            c.dodged++;rechargeEcho(7);soundFX('escape');notify('Обход кордона  ·  +35 при отрыве');
         }
         c.barrier=null;
     }else if(side>56 || b.distance>360 || c.duration-b.age>8)c.barrier=null;

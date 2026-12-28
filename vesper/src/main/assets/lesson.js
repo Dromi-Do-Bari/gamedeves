@@ -22,7 +22,7 @@ function showCue(index){
     $('skipLesson').classList.toggle('done',final);
 }
 function startLesson(){
-    if(cityPatrol.target || lesson.active)return;
+    if(cityPatrol.target || lesson.active || radio.home || run)return;
     if(paused)resumeFlight();
     lesson.home={at:pos.clone(),yaw,pitch,chase,time,body:career.body,motor:career.motor,seed};
     release();clearPatrol();
@@ -52,7 +52,8 @@ function endLesson(success){
     $('notice').hidden=true;
     move(0);save();
     $('hint').hidden=true;
-    if(award)notify('Первый занос  ·  +40 кр.');
+    if(award)notify('Первый занос  ·  +40 кр.'+(career.chapter===0?'　/　Мира на связи ↖':''));
+    else if(career.chapter===0)notify('↖　Сюжет　/　Мира на связи');
 }
 function initLesson(){
     let status;

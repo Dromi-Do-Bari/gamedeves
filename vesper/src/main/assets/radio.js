@@ -1,0 +1,221 @@
+// FM 73.1. The episode borrows a clear avenue in the current city. Its two
+// short sorties never replace the garage's saved parking spot or hull health.
+const radio=(()=>{
+    const pages=[
+        ['Чужой номер',
+         'Я Мира, веду ночной эфир. Твой борт только что прошёл финиш на Верфях. Странно, да? Я ведь вижу тебя здесь.',
+         'Пролети через три маяка. На третьем подними нос, чтобы я записала сигнал твоей машины.',
+         'НАЙТИ СИГНАЛ'],
+        ['Два следа',
+         'Твой номер передают сразу два борта. Патруль уже на хвосте. Давай покажем им третий. Я поставила тебе передатчик «Эхо».',
+         'Разгонись. Нажми «Эхо» и смени высоту или тормози. Отделись от копии на 32 м и удержи разрыв.',
+         'УЙТИ ОТ ПАТРУЛЯ'],
+        ['На одной волне',
+         'Поймала источник! На «Красной линии» кто-то подменяет номера всех пилотов. Мне нужна запись до самого финиша.',
+         'Лети в потоке за соперником 1,2 с или возьми двое бирюзовых ворот. Затем финишируй на любом месте.',
+         'НА КРАСНУЮ ЛИНИЮ'],
+        ['Кому верить?',
+         'Это стартовая арка! Она меняла номера, чтобы прикрыть гонщиков. Чужие штрафы летели к тебе. Уже сняла. Что делаем с записью?',
+         'За дело +180 кр. Выбери модуль. Позже его можно сменить здесь же.',
+         'СТЕРЕТЬ'],
+        ['Своя частота','','','']
+    ];
+    const markers=[
+        new T.Vector3(0,83,-142),new T.Vector3(0,87,-290),new T.Vector3(0,101,-470)
+    ];
+    const radius=10;
+    const ring=new T.Mesh(new T.PlaneGeometry(26,26),new T.ShaderMaterial({
+        uniforms:{clock:wetUniforms.clock},
+        transparent:true,depthWrite:false,side:T.DoubleSide,forceSinglePass:true,
+        vertexShader:`varying vec2 p;
+        void main(){p=position.xy;gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.);}`,
+        fragmentShader:`uniform float clock;
+        varying vec2 p;
+        void main(){
+            float d=length(p);
+            float a=atan(p.y,p.x);
+            float edge=abs(d-10.);
+            float width=max(.13,fwidth(d)*.8);
+            float tube=1.-smoothstep(.0,width,edge);
+            float glow=.47/(1.+8.*edge*edge);
+            float band=step(.24,fract(a*1.90986-clock*.42))*(1.-smoothstep(.16,.16+width,abs(d-11.)));
+            float ticks=step(.78,fract(a*7.63944))*(1.-smoothstep(.28,.28+width,abs(d-9.16)));
+            float wave=.11*(1.-smoothstep(.0,1.8,abs(d-10.*fract(clock*.59))));
+            vec3 c=mix(vec3(.03,.91,.92),vec3(.94,1.,.34),band);
+            gl_FragColor=vec4(c+vec3(.45,.3,.28)*tube,min(1.,glow+band+ticks+tube+wave));
+        }`
+    }));
+    ring.visible=false;scene.add(ring);
+    let home=null,beacon=0,fromMenu=false,entering=false,waiting=false;
+    const panel=$('transmission'),body=document.body;
+    function init(){
+        if(!Number.isInteger(career.chapter) || career.chapter<0 || career.chapter>4)career.chapter=0;
+        if(![1,2].includes(career.channel) || career.chapter!==4)career.channel=0;
+        $('frequency').textContent=career.chapter<4?'◉ СЮЖЕТ　'+(career.chapter+1)+'/4':'◉ ЭФИР　73.1';
+        $('airMenu').textContent=career.chapter<4?'Сюжет':'Эфир';
+    }
+    function open(reason=''){
+        if(run || lesson.active || observing || home || photo.active || !terminal.hidden || !panel.hidden)return;
+        if(cityPatrol.target){notify('Уходи от патруля, чтобы выйти в эфир');return}
+        fromMenu=paused && !reason;
+        suspendFlight();
+        $('menu').hidden=true;
+        const index=career.chapter,choice=index>=3;
+        const [title,line,goal,button]=pages[index];
+        $('fileNumber').textContent='ЧУЖОЙ НОМЕР　/　'+(index===4?'ФИНАЛ':'0'+(index+1)+'　ИЗ　04');
+        $('onAir').textContent='●　ПРЯМОЙ ЭФИР';
+        $('dismiss').textContent=fromMenu?'К паузе　×':'В город　×';
+        $('radioTitle').textContent=title;
+        const quiet=career.channel===1;
+        $('radioText').textContent=index===4?(quiet?
+            'Запись стёрта. Я шепнула пилотам, как обойти арку. Если услышишь в шуме два щелчка, это я.':
+            'Запись услышал весь город. Арку отключили, а пилоты теперь выходят на старт под своими именами.'):line;
+        $('objective').textContent=reason || (index===4?
+            (quiet?'Включён «Тихий канал». Эхо готово за 15 с вместо 20.':'Включён «Открытый канал». На старте 72% нитро вместо 56%.'):goal);
+        $('alternative').hidden=!choice;
+        $('respond').textContent=index===4?(fromMenu?'К ПАУЗЕ':'В ГОРОД'):choice?'СТЕРЕТЬ  ·  ЭХО −5 С':(reason?'ПОВТОРИТЬ':button)+'　»';
+        $('alternative').textContent=index===4?(quiet?'СМЕНИТЬ НА НИТРО':'СМЕНИТЬ НА ЭХО'):'В ЭФИР  ·  НИТРО +16%';
+        panel.hidden=false;
+    }
+    function dismiss(){
+        panel.hidden=true;
+        if(fromMenu)suspendFlight();
+        else resumeFlight();
+    }
+    function setChannel(channel){
+        if(career.chapter===3)career.credits+=180;
+        career.channel=channel;career.chapter=4;
+        init();save();
+        $('radioTitle').textContent=channel===1?'Тихий канал':'Открытый канал';
+        $('radioText').textContent=channel===1?'Запись стёрта. Пилоты получили предупреждение. Никто не узнает, кто им помог.':
+            'Запись ушла в эфир. Десятки пилотов отозвались на твоей частоте. Арку отключили ещё до рассвета.';
+        $('objective').textContent=channel===1?'«Эхо» перезаряжается за 15 секунд.':'Стартовый запас нитро на всех трассах вырос до 72%.';
+        $('respond').textContent='В ГОРОД　»';$('alternative').hidden=true;
+        $('fileNumber').textContent='ЧУЖОЙ НОМЕР　/　ФИНАЛ';
+        fromMenu=false;
+    }
+    function start(){
+        if(career.chapter===4){dismiss();return}
+        if(career.chapter===3){setChannel(1);return}
+        panel.hidden=true;
+        if(career.chapter===2){
+            entering=true;beginRace(0);entering=false;
+            return;
+        }
+        home={pos:pos.clone(),yaw,pitch,hp:career.hp,cooldown:decoy.cooldown};
+        body.classList.add('sortie');$('hint').hidden=true;
+        startSortie();
+    }
+    function startSortie(){
+        clearPatrol();resetGrid();
+        beacon=0;waiting=career.chapter===1;
+        // The pursuit starts only once the pilot is moving.
+        pos.set(0,waiting?101:83,waiting?-470:0);
+        yaw=0;pitch=-.085;career.hp=100;decoy.cooldown=0;
+        updateDistrict();resumeFlight();save();
+    }
+    function leaveSortie(){
+        if(!home)return;
+        clearPatrol();resetGrid();
+        pos.copy(home.pos);yaw=home.yaw;pitch=home.pitch;
+        career.hp=home.hp;decoy.cooldown=home.cooldown;
+        home=null;ring.visible=false;body.classList.remove('sortie');
+        updateDistrict();resumeFlight();save();
+    }
+    function nextPage(failure=''){
+        if(!failure)career.chapter++;
+        leaveSortie();init();open(failure);
+        fromMenu=false;
+    }
+    function flyingLesson(){
+        return home && (career.chapter===0 || waiting);
+    }
+    function step(){
+        if(!home)return;
+        if(career.chapter===1){
+            if(waiting && (Math.abs(pos.x)>60 || Math.abs(pos.z+470)>150)){
+                nextPage('Патруль потерял твой след. Держи газ и лети прямо до перехвата.');
+            }else if(waiting && speed>=25 && callUnit(cityPatrol,true)){
+                waiting=false;
+                notify('МИРА　/　Жми «Эхо» и уходи вверх');
+            }
+            return;
+        }
+        const target=markers[beacon];
+        // Test the plane crossing even on a frame containing ten physics steps.
+        if(lastPose.z>=target.z && pos.z<target.z){
+            const f=(lastPose.z-target.z)/(lastPose.z-pos.z);
+            const x=lastPose.x+f*(pos.x-lastPose.x);
+            const y=lastPose.y+f*(pos.y-lastPose.y)-target.y;
+            if(x*x+y*y>radius*radius){
+                nextPage('Вне кольца. Держись по центру улицы и следи за подсказкой высоты.');return;
+            }
+            soundFX('gate');
+            if(++beacon===markers.length){nextPage();return}
+        }
+        if(Math.abs(pos.x)>60 || pos.z>45 || Math.abs(pos.y-target.y)>75)
+            nextPage('Сигнал потерян. Лети прямо и меняй только высоту.');
+    }
+    function pursuitEnded(caught,fooled){
+        if(!home || career.chapter!==1)return;
+        if(!caught)pages[2][1]=(fooled?'Они погнались за копией!':'Хвост чист!')+
+            ' Пока они искали тебя, я нашла источник. На «Красной линии» подменяют номера всех пилотов. Нужна запись до финиша.';
+        nextPage(caught?'Патруль перехватил тебя. Отпусти газ, нажми «Эхо» и сразу затормози.':'');
+    }
+    function present(){
+        ring.visible=!!home && career.chapter===0;
+        if(ring.visible)ring.position.copy(markers[beacon]);
+    }
+    function hud(w,h){
+        if(!home)return;
+        const size=Math.max(11,h*.033);
+        if(career.chapter===1){
+            const tip=waiting?'МИРА　/　НАБЕРИ 90 КМ/Ч':decoy.active?'НАБИРАЙ ВЫСОТУ ИЛИ ТОРМОЗИ':
+                decoy.cooldown?'ОТОРВИСЬ ОТ ПАТРУЛЯ':'НАЖМИ «ЭХО» НАД ТОРМОЗОМ';
+            tag(tip,w*.5,h*.14,w*.38,size,acid);return;
+        }
+        const target=markers[beacon];
+        const dy=Math.round(target.y-pos.y),dist=Math.max(0,Math.round(pos.z-target.z));
+        const cue=Math.abs(dy)<6?'ДЕРЖИ КУРС':(dy>0?'↑  ВЫШЕ НА ':'↓  НИЖЕ НА ')+Math.abs(dy)+' М';
+        tag('МАЯК　0'+(beacon+1)+' / 03　　'+dist+' М',w*.5,h*.106,w*.29,size,aqua);
+        tag(cue,w*.5,h*.188,w*.265,size*1.05,pitchBlack,acid);
+        if(!beacon && speed<4)tag('УДЕРЖИВАЙ ГАЗ',w*.5,h*.72,w*.23,size,'white');
+    }
+    function startRace(index){
+        const story=index===0 && career.chapter===2 && (entering || !!run?.investigation);
+        body.classList.toggle('investigating',story);
+        return story;
+    }
+    function finishRace(r){
+        if(r.caught)return;
+        career.passes+=r.passes;
+        if(!r.investigation || r.scan<1 || career.chapter!==2)return;
+        career.chapter=3;init();
+    }
+    function result(r){
+        const logged=r.investigation && !r.caught && r.scan>=1;
+        $('intercepted').hidden=!logged;
+        $('again').hidden=logged;
+        $('routeMenu').hidden=r.investigation;
+        $('record').hidden=false;
+        $('tape').hidden=!r.investigation;
+        $('tape').textContent=logged?'ЗАПИСЬ ГОТОВА　/　МИРА НА СВЯЗИ':'ЗАПИСЬ '+Math.floor(r.scan*100)+'%　/　НУЖЕН ФИНИШ И 100%';
+    }
+    function raceHud(r,w,h){
+        if(r.phase==='ready'){
+            tag('1,2 С В ПОТОКЕ ИЛИ ДВОЕ ВОРОТ',w*.5,h*.71,w*.36,h*.034,aqua);
+        }else if(r.phase==='run'){
+            const label=r.scan>=1?'ФАЙЛ ГОТОВ　/　К ФИНИШУ':'ЗАПИСЬ　'+Math.floor(r.scan*100)+'%';
+            tag(label,w*.5,h*.256,w*.26,h*.033,r.scan>=1?acid:aqua);
+        }
+    }
+    $('respond').onclick=start;
+    $('alternative').onclick=()=>setChannel(career.chapter===4 && career.channel===2?1:2);
+    $('dismiss').onclick=dismiss;
+    $('air').onclick=$('airMenu').onclick=()=>open();
+    $('quitFlight').onclick=leaveSortie;$('retryFlight').onclick=startSortie;
+    $('intercepted').onclick=()=>{freeFlight();open()};
+    return {get home(){return home},init,open,dismiss,step,flyingLesson,pursuitEnded,present,hud,startRace,finishRace,
+        result,raceHud,leaveRace(){body.classList.remove('investigating')},
+        suspend(){panel.hidden=true;$('airMenu').disabled=lesson.active || !!cityPatrol.target}};
+})();

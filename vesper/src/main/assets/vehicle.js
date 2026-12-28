@@ -186,7 +186,7 @@ function buildCar(body=1,distant=false){
             gl_Position=projectionMatrix*viewMatrix*vec4(p,1.);
         }`,
         defines:{PILOT:1},
-        fragmentShader:climateGLSL+lightingGLSL+`
+        fragmentShader:climateGLSL+lightingGLSL+skylineGLSL+`
         uniform float braking,power;uniform vec3 livery,impactOrigin;
         uniform float blast,clearSun,clock;
         varying vec3 color0,p,n,body;varying float mode;
@@ -209,7 +209,17 @@ function buildCar(body=1,distant=false){
                 c=paint*(vec3(.69,.78,1.)*key+vec3(1.,.54,.21)*sun*step(.22,facing)*.64);
                 vec3 env=mix(vec3(.09,.046,.2),vec3(.085,.42,.68),step(.04,r.y));
                 env+=vec3(.32,.43,.48)*step(.48,r.y);
-                c+=env*(.19+.23*edge);
+                // Keep the ink bands under a moving clear coat.
+                vec3 city=environment(r,p);
+                if(!lightweight){
+                    vec3 q=p+62.*r;
+                    vec4 block=skylineAt(floor(q.xz*.01));
+                    vec2 edgeDist=block.xy-abs(mod(q.xz,100.)-50.);
+                    float mask=smoothstep(-1.,1.,min(edgeDist.x,edgeDist.y))*smoothstep(-2.,1.,block.z-q.y);
+                    city=mix(city,city*vec3(.31,.44,.67)+vec3(.11,.34,.45)*(1.-smoothstep(.7,1.4,abs(mod(q.y,13.)-6.5))),mask);
+                }
+                env=mix(env,city,.25+.39*rainfall);
+                c+=env*(.22+.25*edge+.09*rainfall);
                 if(mode>.5)c=env*.59+vec3(.22,.38,.51)*step(.31,r.y);
                 // Opposite edges catch different banks of neon signs.
                 vec3 strip=mix(vec3(1.,.14,.36),vec3(.09,.94,1.),step(0.,r.x));

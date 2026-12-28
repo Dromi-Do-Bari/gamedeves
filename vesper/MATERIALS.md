@@ -18,3 +18,7 @@ Two additional [Poly Haven CC0](https://polyhaven.com/license) panoramas supply 
 - [Shanghai Bund](https://polyhaven.com/a/shanghai_bund) by Greg Zaal. The game uses the 2K panorama as an environment map.
 
 The shopfronts, architectural surfaces and billboard illustrations are original game texture sheets generated with OpenAI image generation. They are applied to the three-dimensional scene at runtime. The five embedded JPEGs in `src/main/assets/art/` load without a network request. Each file calls `cityMap(key, dataURL)`. The rows of `arcade` are individual storefronts. The four quadrants of `towers` contain office windows, apartment balconies, machinery and cladding. Each quadrant of `neon` contains an advertisement.
+
+## FM 73.1 · 0.18.0
+
+The portrait of Mira in `src/main/assets/mira.webp` is an original illustration generated for Vesper with OpenAI image generation. The game places the portrait beside live dialogue and controls. The portrait works offline.

@@ -45,6 +45,7 @@ function touchingMedic(){
 function serviceHull(){
     if(career.hp<=0){
         if(cityPatrol.target)endChase(cityPatrol,true);
+        if(paused)return; // A story failure has already restored the parked hull.
         stopMotion();release();career.hp=50;rescue.critical=time+1.6;
         notify('Аварийный ремонт  ·  50 HP');save();
     }

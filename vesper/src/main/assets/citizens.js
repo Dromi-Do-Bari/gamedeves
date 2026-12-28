@@ -76,7 +76,7 @@ const townShader=new T.ShaderMaterial({
             c+=vec3(.27,.105,.046)*max(0.,dot(n.xz,-rel/max(.1,length(rel))))*(.4+tint);
         }
         c=mix(c,tint*1.24,glow);
-        c=mix(c,mistColor(eye),extinction(len,(P.y+cameraPosition.y)*.5));
+        c=mix(c,mistColor(eye),extinction(len,P.y));
         gl_FragColor=vec4(pow(c,vec3(2.2)),1.);
         #include <colorspace_fragment>
     }`

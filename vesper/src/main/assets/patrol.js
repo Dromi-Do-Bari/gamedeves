@@ -19,6 +19,7 @@ for(let i=0;i<11;i++){
     cityPatrol.units.push({model,reserve:i>=8,kg:1840,velocity:new T.Vector3(),at:model.position,seen:0,dir:i%4<2?1:-1});
 }
 function clearPatrol(){
+    stopEcho();
     const c=cityPatrol;
     resetWaves(c,0);
     c.crew.length=0;c.duration=c.joined=c.peak=c.clock=0;c.target=c.nearest=null;c.rest=c.lock=0;c.range=Infinity;
@@ -82,39 +83,44 @@ function dispatchUnit(c,u,ram){
     notify(!first?(u.role===2?'Тяжёлый патруль':'Перехватчик рядом'):ram?'Погоня  ·  Таран патруля':'Погоня  ·  Превышение 150 км/ч');
 }
 function endChase(c,caught){
+    const fooled=decoy.active && decoy.split>=decoy.hold;
+    stopEcho();
     if(caught){
         stopMotion();release();soundFX('caught');
         notify('Патруль остановил машину');
     }else{
         const pay=45+25*c.peak+25*(c.wave-1)+35*c.dodged+Math.min(90,Math.floor(c.duration*2));
         career.escapes++;career.credits+=pay;career.longest=Math.max(career.longest,Math.floor(c.duration));
-        soundFX('escape');notify('Отрыв  ·  +'+pay+' кр.');
+        soundFX('escape');notify((fooled?'Эхо сработало':'Отрыв')+'  ·  +'+pay+' кр.');
     }
     for(const u of c.crew)u.departing=true;
     c.crew.length=0;c.target=null;c.rest=12;c.lock=0;
     c.barrier=null;c.wave=0;c.lost=0;
     for(const u of c.units)u.seen=0;
     save();
+    radio.pursuitEnded(caught,fooled);
 }
 function pursue(u,index,dt,visible){
     const v=u.velocity;
     u.alert=Math.max(0,u.alert-dt);
     u.lost=visible?0:u.lost+dt;
-    const delta=chaseDelta.subVectors(pos,u.at);
+    // Keep actual sight loss and collisions tied to the real pilot.
+    const spoof=decoy.active && lineOfSight(u.at,decoy.at);
+    const delta=chaseDelta.subVectors(spoof?decoy.at:pos,u.at);
     const distance=delta.length();
     // Officers need time to turn around. The first alert leaves the passing
     // lane clear. A second cruiser aims to one side to avoid stacking.
-    if(!u.alert && visible){
+    if(!u.alert && (visible || spoof)){
         // Flankers aim ahead of a turn. Heavy units have more momentum,
         // lower steering acceleration and try to close the outside lane.
-        if(u.role){
+        if(u.role && !spoof){
             const lead=clamp((distance-12)/65,0,1)*(u.role===1?.51:.24);
             const sx=Math.sin(yaw),cx=Math.cos(yaw);
             const flank=u.role===1?4:-4;
             delta.x+=cx*flank+(speed*sx+motion.lateral*cx)*lead;
             delta.z+=sx*flank+(-speed*cx+motion.lateral*sx)*lead;
         }
-        const target=Math.min(49+u.role*2,Math.max(0,(distance-3)*3)+groundSpeed()*.85);
+        const target=Math.min(49+u.role*2,Math.max(0,(distance-3)*3)+(spoof?48:groundSpeed()*.85));
         delta.normalize().multiplyScalar(target);
     }else if(!visible)delta.setScalar(0);
     else delta.copy(v);
@@ -128,7 +134,7 @@ function pursue(u,index,dt,visible){
         const diff=Math.atan2(Math.sin(desired-angle),Math.cos(desired-angle));
         u.model.rotation.set(Math.asin(v.y/v.length()),angle+clamp(diff,-dt*4,dt*4),clamp(diff*.16,-.34,.34),'YXZ');
     }
-    if(distance<6)cruiserImpact(u);
+    if(u.at.distanceToSquared(pos)<36)cruiserImpact(u);
 }
 function cityWatch(dt){
     const c=cityPatrol;
@@ -165,6 +171,7 @@ function cityWatch(dt){
     }
     watchSpeed(c,dt);
     if(!c.crew.length)return;
+    if(decoy.active && decoy.split>=decoy.hold){endChase(c,false);return}
     c.duration+=dt;c.range=Infinity;
     let exposed=false;
     for(let i=c.crew.length-1;i>=0;i--){
@@ -175,7 +182,7 @@ function cityWatch(dt){
         }
         pursue(u,i,dt,clear);
         if(d<c.range){c.target=u;c.range=d}
-        if(clear && d<15 && groundSpeed()<36 && !u.alert)exposed=true;
+        if(!decoy.active && clear && d<15 && groundSpeed()<36 && !u.alert)exposed=true;
     }
     if(!c.crew.length){endChase(c,false);return}
     updateWaves(c,dt);
@@ -230,6 +237,12 @@ function cityRadar(w,h,x,y,radius){
         const active=c.crew.includes(u);
         g.fillStyle=active?'#ff3b5f':'#88bcff';g.beginPath();
         g.arc(x+Math.sin(a)*d,y-Math.cos(a)*d,active?4:2.7,0,Math.PI*2);g.fill();
+    }
+    if(decoy.active){
+        const rel=hudDelta.copy(decoy.at).sub(pos),a=Math.atan2(rel.x,-rel.z)-yaw;
+        const d=Math.min(radius-4,Math.hypot(rel.x,rel.z)*radius/245);
+        g.strokeStyle='#65ffed';g.lineWidth=1.6;
+        g.beginPath();g.arc(x+Math.sin(a)*d,y-Math.cos(a)*d,4,0,Math.PI*2);g.stroke();
     }
     if(c.barrier){
         const b=c.barrier;

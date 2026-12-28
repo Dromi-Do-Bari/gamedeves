@@ -41,10 +41,10 @@ const diffusion=`
 `;
 function pass(fragmentShader){
     return new T.ShaderMaterial({
-        uniforms:{...climate,lensSun,extent:{value:new T.Vector2(1,1)},rush:{value:0},clock:wetUniforms.clock,source:{value:null},stepUV:{value:new T.Vector2()}},
+        uniforms:{...climate,lightweight:wetUniforms.lightweight,lensSun,extent:{value:new T.Vector2(1,1)},rush:{value:0},clock:wetUniforms.clock,source:{value:null},stepUV:{value:new T.Vector2()}},
         depthWrite:false,depthTest:false,
         vertexShader:`varying vec2 v;void main(){v=uv;gl_Position=vec4(position.xy,0.,1.);}`,
-        fragmentShader:`uniform vec4 lensSun;uniform sampler2D source;uniform float clock,rainfall,rush;uniform vec2 stepUV,extent;varying vec2 v;
+        fragmentShader:`uniform bool lightweight;uniform vec4 lensSun;uniform sampler2D source;uniform float clock,rainfall,rush;uniform vec2 stepUV,extent;varying vec2 v;
         void main(){`+fragmentShader+'\n}'
     });
 }
@@ -53,7 +53,24 @@ function pass(fragmentShader){
 // the previous frame into the top or right edge during upscaling.
 const resolveEdges=pass(`
     vec2 hi=extent-stepUV*.5;
-    vec2 uv=clamp(v*extent,stepUV*.5,hi);
+    vec2 lens=v;
+    float bead=0.;
+    // Refract the existing resolve taps at the rim, outside the flight path.
+    float rim=max(abs(v.x-.5),abs(v.y-.5));
+    if(!lightweight && rainfall>.54 && rim>.3){
+        vec2 grid=vec2(8.*lensSun.w,8.);
+        vec2 cell=floor(v*grid);
+        float seed=fract(dot(cell,vec2(.4163,.8219))+.137*cell.x*cell.y);
+        float age=fract(clock*(.25+.13*seed)+seed*31.);
+        vec2 drop=vec2(.25+.5*fract(seed*7.37),.79-.52*age*age);
+        vec2 local=(fract(v*grid)-drop)*vec2(1.,.89-age*.34);
+        float r2=dot(local,local);
+        float amount=smoothstep(.54,.91,rainfall)*smoothstep(.3,.48,rim)*seed*
+            smoothstep(.0,.08,age)*(1.-smoothstep(.72,1.,age));
+        lens-=local/grid*amount*.85*(1.-smoothstep(.001,.009,r2));
+        bead=amount*(1.-smoothstep(.001,.0035,abs(r2-.005)))*local.y;
+    }
+    vec2 uv=clamp(lens*extent,stepUV*.5,hi);
     vec3 c=texture2D(source,uv).rgb;
     const vec3 luma=vec3(.265,.64,.095);
     vec2 h=stepUV*.84;
@@ -65,7 +82,7 @@ const resolveEdges=pass(`
     float outline=smoothstep(.07,.38,dot(surround-c,luma));
     c=mix(c,surround,.19)*(1.-outline*.61);
     ${diffusion}
-    c=sqrt(max(c,vec3(0.)));
+    c=sqrt(max(c,vec3(0.)))+bead*vec3(.8,1.3,1.6);
     float value=dot(c,luma);
     vec3 violet=vec3(.06,.018,.115);
     c=mix(vec3(value),c,1.31)*vec3(1.05,.99,1.03);
@@ -193,7 +210,7 @@ function renderCity(dt){
     packCity();exposeSun(dt);
     wetUniforms.lightweight.value=lean();
     wetUniforms.clock.value=time;
-    updateRain();
+    updateRain(dt);
     renderer.setRenderTarget(colorFrame);
     renderer.render(scene,camera);
     discardDepth();

@@ -30,7 +30,7 @@ function slideControl(dt,brake){
         if(!brake && !motion.broken && d>=slideGoal && speed>9){
             const prize=Math.min(35,Math.floor(d/3))*(cityPatrol.target?2:1);
             if(!lesson.active){
-                career.credits+=prize;career.slides++;
+                career.credits+=prize;career.slides++;rechargeEcho(5);
                 career.bestSlide=Math.max(career.bestSlide,d);
             }
             // Vector the pod thrust toward the nose on a successful release.
@@ -135,7 +135,7 @@ let lastYaw=0;
 function advance(seconds){
     if(paused)return;
     remainder+=Math.min(.25,seconds);
-    while(remainder+1e-10>=tick){
+    while(!paused && remainder+1e-10>=tick){
         lastPose.copy(pos);lastYaw=yaw;
         remainder-=tick;time+=tick;
         move(tick);

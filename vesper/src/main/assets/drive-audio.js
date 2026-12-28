@@ -53,7 +53,7 @@ function mixDrive(){
 }
 function soundFX(type){
     if(!driveAudio || !enabled)return;
-    const fx={go:['triangle',133,1220,.38,.15],gate:['sine',530,1370,.18,.1],
+    const fx={echo:['triangle',1450,91,.58,.18],go:['triangle',133,1220,.38,.15],gate:['sine',530,1370,.18,.1],
         finish:['sine',170,1130,.65,.16],miss:['triangle',195,98,.24,.14],boost:[null,2200,240,.49,.21],hit:[null,580,80,.23,.49],
         caught:['triangle',280,53,.81,.2],escape:['sine',280,920,.47,.12],alert:['sine',456,816,.3,.11]};
     const [wave,start,end,len,volume]=fx[type],a=driveAudio.source(wave),now=driveAudio.ctx.currentTime;

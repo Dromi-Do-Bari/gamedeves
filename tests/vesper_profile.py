@@ -1,5 +1,5 @@
 """Optional render-cost comparison. Run with only one browser active.
-Set VESPER_BASELINE_URL to a running 0.16.0 server to compare the same
+Set VESPER_BASELINE_URL to a running 0.17.0 server to compare the same
 route in ABBA order. Forced readback includes GPU work, not presentation.
 """
 import os
@@ -8,7 +8,7 @@ from statistics import median
 from playwright.sync_api import sync_playwright
 
 
-def profile(browser, url, reduced, current):
+def profile(browser, url, reduced):
     page = browser.new_page(viewport={'width': 680, 'height': 328})
     errors = []
     page.on('pageerror', lambda e: errors.append(str(e)))
@@ -33,10 +33,7 @@ def profile(browser, url, reduced, current):
     }""", reduced)
     samples = [page.evaluate('sample()') for _ in range(24)][4:]
     size = page.evaluate('colorFrame.viewport.toArray().slice(2)')
-    if current:
-        assert size == ([283, 136] if reduced else [544, 262]), size
-    else:
-        assert size == ([354, 171] if reduced else [680, 328]), size
+    assert size == ([283, 136] if reduced else [544, 262]), size
     assert not errors, errors[:2]
     page.close()
     return samples
@@ -55,7 +52,7 @@ def main():
             times = {key: [] for key in urls}
             print('Reduced' if reduced else 'Full', 'SwiftShader + readback')
             for key in order:
-                samples = profile(browser, urls[key], reduced, key == 'current')
+                samples = profile(browser, urls[key], reduced)
                 times[key].extend(samples)
                 print(key, round(median(samples), 2), 'ms')
             for key, samples in times.items():

@@ -16,7 +16,7 @@ window.addEventListener('pointermove',e=>{
 });
 window.addEventListener('pointerup',e=>{if(lookId===e.pointerId)lookId=null});
 let reverseDelay=0,lookBack=false,lastHud=-1,width,height,stickId;
-const career={selected:0,wins:0,finishes:0,bests:{},medals:{},hp:100,credits:0,motor:0,brakes:0,vertical:0,body:1,escapes:0,longest:0,slides:0,bestSlide:0};
+const career={chapter:0,channel:0,passes:0,selected:0,wins:0,finishes:0,bests:{},medals:{},hp:100,credits:0,motor:0,brakes:0,vertical:0,body:1,escapes:0,longest:0,slides:0,bestSlide:0};
 function reset(){
     pos.set(0,83,0);
     pitch=-.105;yaw=0;cell='';
@@ -43,8 +43,9 @@ function save(){
     if(lesson.active)return;
     try{
         const data=JSON.parse(localStorage.vesper2||'{}');
-        data.seed=seed;data.pos=(run?run.home.pos:pos).toArray();data.yaw=run?run.home.yaw:yaw;
-        data.career={...data.career,...career};
+        const origin=run?.home || radio.home;
+        data.seed=seed;data.pos=(origin?.pos || pos).toArray();data.yaw=origin?.yaw ?? yaw;
+        data.career={...data.career,...career,hp:radio.home?.hp ?? career.hp};
         localStorage.vesper2=JSON.stringify(data);
     }catch(e){}
 }
@@ -56,6 +57,7 @@ function release(){
 }
 window.suspendFlight=()=>{
     closePhoto();leaveObservation();
+    radio.suspend();
     $('championship').hidden=true;
     $('raceMenu').disabled=lesson.active || !!cityPatrol.target;
     resetPacing();
@@ -94,6 +96,7 @@ $('next').onclick=()=>{
 window.onblur=release;
 // Android Back exits only when a second press is made on the pause menu.
 window.vesperBack=()=>{
+    if(!$('transmission').hidden){radio.dismiss();return true}
     if(!$('championship').hidden){closeGrid();return true}
     if(!paused && cinemaActive()){skipScene();return true}
     if(!paused && run?.phase==='result'){freeFlight();return true}
@@ -110,7 +113,10 @@ window.onkeydown=e=>{
         if(!window.vesperBack())resumeFlight();
         return;
     }
-    if(photo.active || !$('championship').hidden)return;
+    if(photo.active || !$('championship').hidden || !$('transmission').hidden)return;
+    if(!e.repeat && e.code==='KeyX'){launchEcho();return}
+    if(!e.repeat && e.code==='KeyF' && !paused){radio.open();return}
+    if(radio.home && ['KeyJ','KeyR'].includes(e.code))return;
     if(!paused && !run && !e.repeat && e.code==='KeyR'){openGrid();return}
     if(run && e.code==='KeyJ')return;
     if(run && !paused && (e.code==='Space' || e.code==='Enter')){
@@ -273,7 +279,9 @@ function move(dt){
     else if(dt && lesson.active)practice(dt);
     else if(dt){
         pilot(dt);
-        cityWatch(dt);serviceHull();
+        moveEcho(dt);
+        if(!radio.flyingLesson())cityWatch(dt);
+        if(!paused){serviceHull();radio.step()}
         recordTrails(dt);
     }
     updateDistrict();
@@ -303,7 +311,7 @@ function display(){
     g.restore();
     g.fillStyle='white';g.fillText('▲',0,5);g.restore();
     cityRadar(w,h,w-r-22,h*.22+r*.6,r);
-    cockpit(w,h);
+    cockpit(w,h);echoMeter(w,h);radio.hud(w,h);
 }
 // RAF intervals capture missed presentations, including short stutters
 // hidden by the mean. Use an integer millisecond histogram without sorting.
@@ -378,7 +386,7 @@ function frame(ms){
             if(run)directRace(dt);else followCamera(dt);
             if(lesson.active || run)patrolRoot.visible=false;
             else showPatrol();
-            drawEffects();
+            paintEcho();radio.present();drawEffects();
             if(time>=noticeUntil)$('notice').hidden=true;
             if(run?.phase!=='result')mixDrive();
             vehicles();
@@ -426,7 +434,7 @@ function presentFlight(ms){
 }
 window.addEventListener('DOMContentLoaded',()=>{
     lastPose.copy(pos);lastYaw=yaw;
-    fitBody();initLesson();
+    fitBody();initLesson();radio.init();
     move(0);
     forecast(0,true);
     resize();

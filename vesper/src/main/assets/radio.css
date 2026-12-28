@@ -1,0 +1,46 @@
+#air{background:#100d29ad;border:none;text-align:left;letter-spacing:inherit;padding:.9vh 1vw;border-left:3px solid var(--acid);text-shadow:1px 2px #0f0925}
+#air small{color:var(--acid);letter-spacing:.08em;font-weight:900;margin:0 0 .45vh}
+#air:active{background:#38214f}
+#echoBtn{position:absolute;bottom:35%;right:calc(4% + 27vmin);width:24vmin;height:max(40px,13vmin);padding:0;
+    font-weight:950;letter-spacing:.01em;font-size:1.13em;border-radius:4px 11px 4px 11px;
+    color:#100d29;background:var(--aqua);border:2px solid #81ffeb}
+#echoBtn.live{background:#142036d9;color:var(--acid);border-color:var(--acid)}
+#echoBtn.empty{background:#1b172dd9;color:#b8b8cd;border-color:#857b9a}
+#echoBtn small{color:inherit;letter-spacing:0;margin:1px 0 0;font:800 .7em monospace}
+.has-echo #drift{width:24vmin;line-height:1.05}
+.has-echo #driftTip{font-size:.65em;line-height:1.06}
+body:is(.learning,.paused,.observing,.racing) #echoBtn,body:is(.racing,.sortie,.learning) #airMenu,
+body:not(.sortie) :is(#retryFlight,#quitFlight),.sortie :is(#guidance,#air,#signal,#dispatch,#races,#desk,#challenge,#training,#raceMenu,#next,#photoMenu,#street),.learning #air{display:none!important}
+#airMenu,#intercepted{background:var(--acid);color:var(--ink)}
+#tape{margin-bottom:4vh}
+#transmission{position:absolute;z-index:6;inset:0;display:grid;grid-template-columns:42% 58%;overflow:hidden;
+    background:radial-gradient(ellipse at 115% 10%,#42154c,transparent 58%),#120e24;color:#fff4ea}
+#transmission:before{content:'';position:absolute;inset:0;background:radial-gradient(#e55ba63d .8px,transparent 1px) 0 0/5px 5px;
+    mask-image:linear-gradient(210deg,#000 9%,transparent 42%);pointer-events:none}
+#radioArt{position:relative;background:var(--berry);clip-path:polygon(0 0,100% 0,87% 100%,0 100%);overflow:hidden}
+#radioArt img{width:100%;height:100%;position:absolute;object-fit:cover;object-position:50% 40%;clip-path:polygon(0 0,99% 0,86% 100%,0 100%)}
+#radioArt:after{content:'';position:absolute;inset:0;background:repeating-linear-gradient(#10052414 0 1px,transparent 1px 3px),linear-gradient(transparent 65%,#11062491);pointer-events:none}
+#callSign{position:absolute;z-index:1;bottom:9vh;left:8%;color:var(--ink);background:var(--acid);font:italic 1000 min(4vw,8vh)/1 system-ui;letter-spacing:-.05em;
+    padding:1.3vh 2vw 1.65vh 1.5vw;transform:skewX(-11deg) rotate(-4deg);box-shadow:.6vw .6vw var(--berry)}
+#callSign span{position:absolute;bottom:-3.8vh;right:-5vw;padding:.8vh 1vw;color:white;background:#140e29;font:900 3vh/1 monospace;letter-spacing:.12em;white-space:nowrap}
+#transmission article{position:relative;display:flex;flex-direction:column;justify-content:space-between;margin:5.7vh 5vw 7vh 1.2vw;min-width:0}
+#band{display:flex;align-items:center;justify-content:space-between}
+#onAir,#fileNumber{font:800 clamp(9px,2.77vh,21px) monospace;letter-spacing:.09em;color:var(--aqua)}
+#onAir{color:#ff72a1;white-space:nowrap}
+#transmission button{border-radius:1px;letter-spacing:0}
+#dismiss{padding:1.7vh 1.3vw;font-size:clamp(11px,3.15vh,22px);background:#150c2cbb}
+#radioTitle{margin:.85vh 0 0;text-transform:uppercase;white-space:nowrap;font:italic 1000 min(5.18vw,10.5vh)/.98 system-ui;transform:skewX(-4deg);letter-spacing:-.065em;text-shadow:.23vw .3vw var(--berry)}
+#radioText{font:500 clamp(13px,min(2vw,4.2vh),35px)/1.33 system-ui;letter-spacing:-.01em;color:#fffbfa}
+#objective{font:650 clamp(11px,min(1.63vw,3.39vh),27px)/1.31 system-ui;color:#c5c6e7;letter-spacing:0;padding:1vh 1.1vw;border-left:3px solid var(--aqua);background:#53549322}
+#answers{display:flex;align-items:stretch;gap:1.4vw}
+#answers button{font:italic 950 min(2.17vw,4.36vh)/1.1 system-ui;flex:1;transform:skewX(-7deg);color:var(--ink);background:var(--acid);padding:3vh 1vw;border:none;box-shadow:.44vw .44vw var(--berry)}
+#answers button:active{box-shadow:none}
+#answers #alternative{background:var(--aqua);font-size:min(1.8vw,3.9vh)}
+#answers:has(#alternative:not([hidden])) #respond{font-size:min(1.8vw,3.9vh)}
+@media(max-height:320px){
+    #transmission article{margin:3.5vh 4vw 5vh 1vw}
+    #answers button{padding:2.5vh 1vw}
+    #radioText{font-size:min(2.12vw,4.6vh)}
+    #objective{font-size:min(1.94vw,3.9vh)}
+    #driftTip{display:none}
+}

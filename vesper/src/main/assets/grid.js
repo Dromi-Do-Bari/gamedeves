@@ -6,7 +6,7 @@ function chooseRoute(index){
         button.setAttribute('aria-pressed',i===index);
 }
 function openGrid(){
-    if(lesson.active || observing || cityPatrol.target || photo.active || !terminal.hidden)return;
+    if(radio.home || lesson.active || observing || cityPatrol.target || photo.active || !terminal.hidden)return;
     gridReturn=paused;
     suspendFlight();
     $('menu').hidden=true;$('championship').hidden=false;
@@ -38,6 +38,7 @@ function closeGrid(){
 }
 function showResult(){
     const r=run;
+    radio.result(r);
     $('raceName').textContent=r.track.name.toUpperCase()+'　/　'+r.track.district;
     $('rank').textContent=r.caught?'Перехват':placeNames[r.place-1];
     $('prize').textContent=r.caught?'Патруль закрыл коридор':raceTime(r.clock)+'　+ '+r.paid+' кр.';
@@ -113,6 +114,7 @@ function displayRace(w,h){
     g.save();
     if(cinemaActive())titles(r,w,h);
     else if(r.phase!=='result')drawRaceHud(r,u,w,h);
+    if(r.investigation)radio.raceHud(r,w,h);
     g.restore();
 }
 function drawRaceHud(r,u,w,h){
@@ -148,6 +150,8 @@ function drawRaceHud(r,u,w,h){
         if(left<160){
             const sign=turn.sign>0?'ВПРАВО  »':'«  ВЛЕВО';
             tag((left<76 && speed>58?'ТОРМОЗИ　':'')+sign+'　'+Math.max(0,Math.ceil(left))+' м',w*.5,h*.165,w*.33,size*1.21,pitchBlack,acid);
+        }else if(r.canPass){
+            tag('ВЫЙДИ ИЗ ПОТОКА　/　ОБГОН +18%',w*.5,h*.165,w*.36,size,aqua);
         }else if(r.boost>0 || r.draft || r.alert>0){
             tag(r.boost>0?(r.overdrive?'РАЗРЯД':'НИТРО'):r.draft?'В ПОТОКЕ   +12% / с':'ПАТРУЛЬ НА ХВОСТЕ',w*.5,h*.165,w*.26,size*1.06,acid);
         }

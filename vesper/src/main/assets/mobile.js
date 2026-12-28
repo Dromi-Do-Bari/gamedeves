@@ -22,13 +22,45 @@ const streetShader=new T.ShaderMaterial({
             pattern=fract(dot(floor(instanceMatrix[3].xz*.01),vec2(.71,.34)));
             gl_Position=projectionMatrix*viewMatrix*vec4(world,1.);
         }`,
-    fragmentShader:climateGLSL+skylineGLSL+`
+    fragmentShader:climateGLSL+lightingGLSL+skylineGLSL+`
         uniform sampler2D towers,arcade,neon,grit;
         flat varying vec4 paint;
         flat varying vec3 normal0,size0;
         varying vec3 world;
         varying vec2 face;
         flat varying float sun,pattern;
+        uniform float clock;
+        // Walk only the first three blocks of the reflected ray. The occupancy
+        // map and atlas are the same ones used for the visible skyline.
+        vec3 wetSky(vec3 eye,vec3 r,vec3 sky){
+            vec2 cell=floor(eye.xz*.01);
+            vec2 stepDir=mix(vec2(-1.),vec2(1.),step(vec2(0.),r.xz));
+            vec2 inv=stepDir/max(abs(r.xz),vec2(.0001));
+            vec2 next=((cell+.5+.5*stepDir)*100.-eye.xz)*inv;
+            for(int i=0;i<3;i++){
+                vec4 box=skylineAt(cell);
+                vec2 offset=(cell*100.+50.-eye.xz)*inv;
+                vec2 halfSpan=box.xy*abs(inv);
+                vec2 nearT=offset-halfSpan,farT=offset+halfSpan;
+                float t=max(nearT.x,nearT.y);
+                float y=eye.y+t*r.y;
+                if(t>0. && t<min(farT.x,farT.y) && y<box.z){
+                    vec2 local=eye.xz+t*r.xz-cell*100.-50.;
+                    float x=nearT.x>nearT.y ? stepDir.x*local.y : -stepDir.y*local.x;
+                    float variant=fract(dot(cell,vec2(.71,.34)));
+                    vec2 uv=fract(vec2(x/18.+variant,y/18.25));
+                    uv.y=.081+.91*uv.y;
+                    vec3 pane=textureLod(towers,(uv+vec2(step(.49,variant),1.))*.5,1.35+.013*t).rgb;
+                    pane*=vec3(.71,.91,1.08)+vec3(.8,.21,.03)*smoothstep(.38,.72,pane.r);
+                    vec3 neon=mix(vec3(.03,.91,1.),vec3(1.,.12,.34),step(.49,variant));
+                    pane+=neon*(1.-smoothstep(.4,2.1,box.z-y));
+                    return mix(pane,sky,smoothstep(42.,163.,t)*.9+.08);
+                }
+                if(next.x<next.y){cell.x+=stepDir.x;next.x+=100.*abs(inv.x);}
+                else{cell.y+=stepDir.y;next.y+=100.*abs(inv.y);}
+            }
+            return sky;
+        }
         void main(){
             vec3 view=world-cameraPosition;
             float d=length(view);
@@ -45,21 +77,35 @@ const streetShader=new T.ShaderMaterial({
                 uv.y=(uv.y+mod(floor(face.x/16.7)+2.,4.))*.25;
                 c=texture2D(arcade,uv).rgb*.95;
             }else if(style>1.5 || (world.y<5.1 && normal0.y>.5)){
-                vec2 q=world.xz*.002;
-                float ripple=texture2D(grit,world.xz*vec2(.014,.081)).r-.5;
-                vec3 reflection=texture2D(river,vec2(q.x+q.y,.5-.28*view.y+.043*ripple)).rgb;
-                vec3 ray=reflect(view,vec3(0.,1.,0.));
+                bool road=style<1.5;
+                vec2 p=world.xz;
+                float rough=texture2D(grit,p*.0016).r;
+                float wet=road?mix(.09,.86,smoothstep(.15,.83,rough+.48*rainfall)):1.;
+                float ripple=texture2D(grit,p*vec2(.012,.049)-clock*vec2(.004,.012)).r-.5;
+                float wave=texture2D(grit,p.yx*vec2(.019,.028)+clock*vec2(.013,.016)).r-.5;
+                float strength=road?.014+rainfall*.045:.064+.09*rainfall;
+                vec3 normal=normalize(vec3(wave*strength,1.,ripple*strength));
+                vec3 ray=reflect(view,normal);
+                vec3 reflection=environment(ray,world)*vec3(.66,.83,.97);
+                reflection=mix(reflection,vec3(.13,.21,.365),storm*.46);
                 float glint=max(0.,dot(ray,solar));
                 float shine=glint*glint;shine*=shine;shine*=shine;
                 float grazing=1.-abs(view.y);
-                reflection+=vec3(1.,.51,.162)*sunlightPower()*shine*shine*(.82+.83*ripple);
-                c=reflection*(.18+.37*rainfall+.38*grazing*grazing)+vec3(.017,.041,.09);
-                if(!lightweight && d<152.){
-                    vec2 local=abs(mod(world.xz,100.)-50.);
+                reflection+=vec3(1.,.48,.142)*sunlightPower()*shine*shine*(.98+.88*ripple);
+                float near=1.-smoothstep(102.,192.,d);
+                if(!lightweight && near>0. && ray.y>0.)
+                    reflection=mix(reflection,wetSky(world,ray,reflection),near);
+                float fresnel=.38+.61*grazing*grazing;
+                c=reflection*(.12+wet*fresnel)+vec3(.022,.038,.077)*(.6+rough);
+                if(near>.0){
+                    vec2 local=abs(mod(p,100.)-50.);
                     float kerb=1.-smoothstep(.0,4.7,abs(max(local.x,local.y)-45.2+ripple));
-                    c+=vec3(.12,.34,.49)*kerb*rainfall*(.62+ripple);
+                    c+=vec3(.09,.32,.49)*kerb*rainfall*(.58+ripple)*near;
+                    vec3 lamp=sirenPos-world;
+                    vec3 delta=lamp-ray*max(0.,dot(lamp,ray));
+                    c+=sirenTint*wet*near*1.25/(1.+.057*dot(delta,delta)+.00031*dot(lamp,lamp));
                 }
-                if(style<1.5){
+                if(road){
                     float across=size0.x>size0.z?world.z:world.x;
                     c+=vec3(.42,.28,.09)*step(abs(mod(across+50.,100.)-50.),.12)*step(.45,fract((world.x+world.z)*.18));
                 }
@@ -92,7 +138,16 @@ const streetShader=new T.ShaderMaterial({
                 vec3 panel=texture2D(towers,fract(uv*.12)*.5).rgb;
                 c=panel*vec3(.31,.38,.48)+c*.16+light*.64;
             }
-            float fog=extinction(d,.46*world.y+.54*cameraPosition.y);
+            float fog=extinction(d,world.y);
+            // Slow wind in world space keeps banks from sliding with the view.
+            if(!lightweight && rainfall>.24 && d>38.){
+                vec2 q=mix(world.xz,cameraPosition.xz,.39)-clock*vec2(1.7,.64);
+                float bank=textureLod(grit,q*.000081,0.).r-.48;
+                fog+=fog*(1.-fog)*rainfall*smoothstep(38.,102.,d)*bank*1.38;
+            }
+            vec3 flash=sirenPos-cameraPosition;
+            vec3 delta=flash-view*clamp(dot(view,flash),0.,d);
+            c+=sirenTint*rainfall*min(d*.04,1.)*.21/(1.+.028*dot(delta,delta)+.0003*dot(flash,flash));
             vec3 haze=mistColor(view)+vec3(.003,.051,.081)*(1.-smoothstep(5.,83.,world.y));
             c=mix(c,haze,fog);
             c*=vec3(1.02,1.,1.025);
@@ -103,6 +158,8 @@ const skyShader=new T.ShaderMaterial({
     side:T.BackSide,depthWrite:false,uniforms:wetUniforms,
     vertexShader:`varying vec3 v;void main(){v=position;gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.);}`,
     fragmentShader:climateGLSL+`
+        uniform float clock;
+        uniform sampler2D grit;
         varying vec3 v;
         void main(){
             vec3 n=normalize(v);
@@ -112,7 +169,11 @@ const skyShader=new T.ShaderMaterial({
             float d=distance(solar,n);
             vec3 c=mix(vec3(.018,.034,.103)+cloud.b*.105,cloud*cloud*vec3(1.04,.84,1.07)+vec3(.017,.068,.173),daylight);
             c+=vec3(.91,.42,.085)*sunlightPower()*exp(-d*3.1)*.34;
-            c=mix(c,vec3(.1,.17,.26)*(.55+.84*cloud.b),storm);
+            if(storm>0.){
+                vec2 wind=n.xz/(.35+max(n.y,0.))*.016-vec2(.0001,.00004)*clock;
+                float cover=texture2D(grit,wind).r*.68+texture2D(grit,wind*2.7).r*.32;
+                c=mix(c,vec3(.111,.16,.276)*(.34+.68*cover+.87*cloud.b),storm);
+            }
             c+=sunlightPower()*vec3(1.,.58,.22)*(.67*exp(-d*6.)+1.6*(1.-smoothstep(.013,.015,d)));
             c=mix(mistColor(n),c,smoothstep(-.075,.13,n.y));
             // A banded disc behind the skyline, anchored to the sky.
