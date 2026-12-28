@@ -86,7 +86,7 @@ function showroom(){
     renderer.setViewport(0,0,sw,sh);
     renderer.render(showroomScene,showroomCamera);
     map.getContext('2d').drawImage(renderer.domElement,0,size.y-sh,sw,sh,0,0,map.width,map.height);
-    renderer.setViewport(0,0,size.x,size.y);
+    presentViewport();
 }
 let dragX;
 map.onpointerdown=e=>{map.setPointerCapture(e.pointerId);dragX=e.clientX};
@@ -115,6 +115,10 @@ function approachTurn(){
     const remaining=Math.ceil(along/100)*100-along;
     return remaining/speed>.76 && remaining/speed<1.32;
 }
+let signalHeight=0,previousSignal='',previousInfo='';
+if(window.ResizeObserver)new ResizeObserver(entries=>{
+    signalHeight=entries[0].target.offsetHeight;
+}).observe($('signal'));
 function cockpit(w,h){
     const c=cityPatrol,active=!!c.target;
     if(!lesson.active)drawHealth(w,h);
@@ -138,7 +142,7 @@ function cockpit(w,h){
     }
     if(c.wave && c.wave<3 || c.speeding>.1){
         const progress=c.wave?c.exposure/waves[c.wave].at:c.speeding/3.25;
-        const span=Math.min(118,w*.18),y=h*.05+$('signal').offsetHeight;
+        const span=Math.min(118,w*.18),y=h*.05+(signalHeight || 46);
         g.fillStyle='#16243d';g.fillRect((w-span)/2,y,span,3);
         g.fillStyle=c.lost?'#85ffdd':'#ff6576';g.fillRect((w-span)/2,y,span*Math.min(1,progress),3);
     }
@@ -159,9 +163,9 @@ function cockpit(w,h){
         c.speeding>.1?'<small>СКАНЕР　150</small>СБРОСЬ ГАЗ':
         c.rest?'<small>ОТБОЙ</small>'+Math.ceil(c.rest)+' с':
         nearby?'<small>ПАТРУЛЬ　'+Math.round(c.range)+' м</small>ЛИМИТ　150':'<small>'+activeHull().name.toUpperCase()+'　'+activeHull().kg+' кг</small>'+career.credits+' кр.';
-    if(signal.innerHTML!==status)signal.innerHTML=status;
+    if(previousSignal!==status)signal.innerHTML=previousSignal=status;
     const info='<small>ВЫСОТА '+Math.round(pos.y)+' М</small><strong>'+(speed<-.1?'R  ':'')+Math.round(groundSpeed()*3.6)+'</strong> км/ч';
-    if($('info').innerHTML!==info)$('info').innerHTML=info;
+    if(previousInfo!==info)$('info').innerHTML=previousInfo=info;
     $('drift').classList.toggle('ready',ready);
     const entry=approachTurn();
     $('drift').classList.toggle('entry',entry);

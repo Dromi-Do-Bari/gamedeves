@@ -157,17 +157,25 @@ function buildCar(body=1,distant=false){
         varying vec3 color0,p,n,body;varying float mode;
         void main(){
             p=(modelMatrix*vec4(position,1.)).xyz;
-            n=mat3(modelMatrix)*normal;body=position;
+            body=position;
+            vec3 local=normal;
+            #ifdef PILOT
+            // A shallow crown bends highlights over the panels in hull space.
+            if(kind<1.5)local+=position*vec3(.082,.061,.034);
+            #endif
+            n=mat3(modelMatrix)*local;
             color0=base;mode=kind;
             gl_Position=projectionMatrix*viewMatrix*vec4(p,1.);
         }`,
-        fragmentShader:atmosphere+lightingGLSL+`
+        defines:{PILOT:1},
+        fragmentShader:atmosphere+lightingGLSL+bodyOptics+`
         uniform float braking,power;uniform vec3 livery,impactOrigin;
         uniform float blast;
         varying vec3 color0,p,n,body;varying float mode;
         void main(){
-            vec3 normal=normalize(n)*(gl_FrontFacing?1.:-1.);
             vec3 view=normalize(p-cameraPosition);
+            vec3 normal=normalize(n);
+            if(dot(normal,view)>0.)normal=-normal;
             float wet=grain(body.xz*1.6+body.y);
             vec2 cells=vec2(body.x+body.y,body.z-body.y)*36.;
             vec2 bead=fract(cells)-.5;
@@ -178,7 +186,11 @@ function buildCar(body=1,distant=false){
             float rim=pow(max(0.,1.-abs(dot(view,normal))),4.);
             float glass=step(.5,mode);
             float facing=max(0.,dot(normal,solar));
-            float sun=sunlightPower()*(detail?lightAt(p+normal*.27):.71);
+            #ifdef PILOT
+            float sun=sunlightPower()*(detail?lightAt(p+normal*.27):clearSun);
+            #else
+            float sun=sunlightPower()*.71;
+            #endif
             vec3 c=color0*(.18+.26*max(0.,normal.y)+.07*wet)*vec3(.69,.78,.93);
             c+=color0*vec3(1.,.52,.23)*sun*facing*.78;
             if(mode<.5 && color0.r>.49 && color0.b>.58){
@@ -188,8 +200,20 @@ function buildCar(body=1,distant=false){
                 c+=livery*(.095*flake+.075)*(1.-rainfall*.37);
             }
             vec3 env=environment(r,p)*.93;
-            env=mix(env,skyColor(r),smoothstep(.13,.53,r.y));
+            vec3 sky=mix(mistColor(r),mix(vec3(.027,.057,.18),vec3(.33,.51,.8),daylight),smoothstep(0.,.86,r.y));
+            env=mix(env,sky,smoothstep(.03,.48,r.y));
+            #ifdef PILOT
+            float highlight=max(0.,dot(r,solar));
+            env+=sun*vec3(1.,.53,.145)*(1.26*pow(highlight,11.)+1.9*pow(highlight,64.));
+            if(mode<1.5)env=bodyReflection(p,r,env);
+            float horizon=1.-smoothstep(.018,.105,abs(r.y-.12));
+            float glow=1.-smoothstep(.024,.23,abs(r.y+.6));
+            env+=vec3(.12,.58,1.)*(horizon*.54+glow*.38);
+            c+=env*(.32+.51*rim+.23*glass+.08*rainfall);
+            c+=sun*vec3(1.,.53,.142)*rim*.2;
+            #else
             c+=env*(.19+.57*rim+.28*glass+.04*rainfall);
+            #endif
             c+=vec3(1.,.68,.37)*pow(max(0.,dot(r,solar)),105.)*sun;
             c+=vec3(.72,.065,.09)*pow(max(0.,dot(r,normalize(vec3(-1.,.55,.2)))),9.);
             c+=vec3(.04,.59,.95)*pow(max(0.,dot(r,normalize(vec3(1.,.1,.2)))),10.);
@@ -205,6 +229,10 @@ function buildCar(body=1,distant=false){
             c+=vec3(1.,.73,.45)*spec*sun*(.14+.52*rainfall);
             c+=vec3(1.,.36,.08)*blast/(1.+.14*dot(p-impactOrigin,p-impactOrigin));
             c+=patrolFlash(p,normal);
+            // Compress bright metal before the 8-bit colour attachment clips it.
+            #ifdef PILOT
+            c=c*(1.+c*.13)/(1.+c*.49);
+            #endif
             if(mode>1.5)c=color0*(mode<2.5?1.2:mode<3.5?.92+.72*braking:.84+.66*power);
             // Segmented radial heat exchanger, a bright rim and a dark turbine hub.
             if(mode>3.5 && body.z>3.1){
@@ -243,6 +271,7 @@ for(const side of [-1,1]){
             #include <colorspace_fragment>
         }`
     }));
+    exhaust.material.forceSinglePass=true;
     exhaust.rotation.x=Math.PI*.5;exhaust.position.set(side*1.54,-.15,3.3);
     plumes.push(exhaust);craft.add(exhaust);
 }

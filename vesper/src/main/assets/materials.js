@@ -9,7 +9,7 @@ function makeNoise(){
     map.generateMipmaps=true;map.needsUpdate=true;
     return map;
 }
-const wetUniforms={...surfaceUniforms,
+const wetUniforms={...surfaceUniforms,silhouettes:{value:skylineMap},clearSun:{value:1},
     impactOrigin:{value:new T.Vector3()},blast:{value:0},
     lightweight:{value:false},clock:{value:0},grit:{value:makeNoise()},
     mirror:{value:null},mirrorLevel:{value:.5},mirrorVP:{value:new T.Matrix4()},inMirror:{value:false},reflecting:{value:false}
@@ -78,12 +78,12 @@ const towers=new T.InstancedMesh(geo,new T.ShaderMaterial({
     localPos=position*span;
     gl_Position=projectionMatrix*viewMatrix*world;
  }`,
- fragmentShader:atmosphere+surfaceGLSL+`
+ fragmentShader:atmosphere+skylineGLSL+surfaceGLSL+`
  varying vec4 s; varying vec3 p,n,localPos,span;
  uniform sampler2D towers,arcade,neon,mirror;
  uniform mat4 mirrorVP;
  uniform float mirrorLevel;
- uniform bool inMirror,reflecting,lightweight;
+ uniform bool inMirror,reflecting;
  vec2 panelUV(vec2 uv,vec2 quadrant){
     return (clamp(uv,.004,.996)+quadrant)*.5;
  }
@@ -171,9 +171,11 @@ const towers=new T.InstancedMesh(geo,new T.ShaderMaterial({
         if(dist<(lightweight?78.:350.)){
             vec3 env=mix(environment(rv,p)*.58,haze(rv),smoothstep(.08,.38,rv.y));
             pane+=env*(.16+.61*fr)*(1.-windows*.6);
+            pane+=windowLight(p,rv,n,fr,dist,s.rgb)*.55;
         }
         c=mix(vec3(.037,.053,.08),pane,mask);
-        c+=s.rgb*.10*exp(-edge*.58);
+        c+=s.rgb*.19*exp(-edge*.58);
+        c+=vec3(.98,.48,.12)*sun*pow(max(0.,dot(rv,solar)),54.);
         if(!detail)c+=vec3(.28,.155,.073)*sun;
     }else if(s.a>.5 && max(max(c.x,c.y),c.z)>.65){
         float rail=step(max(span.y,.01),.26);

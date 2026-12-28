@@ -18,8 +18,8 @@ const streetShader=new T.ShaderMaterial({
             sun=max(0.,dot(normal,solar))*sunlightPower();
             gl_Position=projectionMatrix*viewMatrix*vec4(world,1.);
         }`,
-    fragmentShader:climateGLSL+`
-        uniform sampler2D towers,arcade,neon;
+    fragmentShader:climateGLSL+skylineGLSL+`
+        uniform sampler2D towers,arcade,neon,grit;
         varying vec4 paint;
         varying vec3 world,normal0,size0;
         varying vec2 face;
@@ -41,15 +41,27 @@ const streetShader=new T.ShaderMaterial({
                 c=texture2D(arcade,uv).rgb*.95;
             }else if(style>1.5 || (world.y<5.1 && normal0.y>.5)){
                 vec2 q=world.xz*.002;
-                vec3 reflection=texture2D(river,vec2(q.x+q.y,.5-.28*view.y)).rgb;
-                c=reflection*(.3+.38*rainfall+.22*abs(view.z))+vec3(.02,.032,.06);
+                float ripple=texture2D(grit,world.xz*vec2(.014,.081)).r-.5;
+                vec3 reflection=texture2D(river,vec2(q.x+q.y,.5-.28*view.y+.043*ripple)).rgb;
+                vec3 ray=reflect(view,vec3(0.,1.,0.));
+                float glint=max(0.,dot(ray,solar));
+                float shine=glint*glint;shine*=shine;shine*=shine;
+                float grazing=1.-abs(view.y);
+                reflection+=vec3(1.,.51,.162)*sunlightPower()*shine*shine*(.82+.83*ripple);
+                c=reflection*(.18+.37*rainfall+.38*grazing*grazing)+vec3(.017,.041,.09);
+                if(!lightweight && d<152.){
+                    vec2 local=abs(mod(world.xz,100.)-50.);
+                    float kerb=1.-smoothstep(.0,4.7,abs(max(local.x,local.y)-45.2+ripple));
+                    c+=vec3(.12,.34,.49)*kerb*rainfall*(.62+ripple);
+                }
                 if(style<1.5){
                     float across=size0.x>size0.z?world.z:world.x;
                     c+=vec3(.42,.28,.09)*step(abs(mod(across+50.,100.)-50.),.12)*step(.45,fract((world.x+world.z)*.18));
                 }
             }else if(style<.5 && side<.5){
-                float id=step(.49,fract(dot(floor(world.xz*.01),vec2(.71,.34))));
-                vec2 tc=vec2(face.x/18.,world.y/18.25);
+                float pattern=fract(dot(floor(world.xz*.01),vec2(.71,.34)));
+                float id=step(.49,pattern);
+                vec2 tc=vec2(face.x/18.+pattern,world.y/18.25);
                 vec2 uv=fract(tc);
                 uv.y=.081+.91*uv.y;
                 float width=abs(normal0.x)>.5?size0.z:size0.x;
@@ -57,12 +69,17 @@ const streetShader=new T.ShaderMaterial({
                 vec3 pane=textureGrad(towers,(uv+vec2(id,1.))*.5,dFdx(tc)*.5,dFdy(tc)*.5).rgb;
                 float rim=1.-abs(dot(normal0,view));
                 vec3 r=reflect(view,normal0);
-                float warm=max(0.,dot(r,solar));
-                float glow=warm*warm*warm*warm;
-                float band=1.-smoothstep(.0,.44,abs(r.y-.11));
-                vec3 sheen=vec3(.062,.164,.285)*(.27+rim+band);
-                sheen+=vec3(.78,.32,.076)*glow*glow*sunlightPower();
-                pane=pane*vec3(.82,.97,1.14)+sheen*(.16+.44*rim+.16*rainfall)+light*(.6+.58*pane.b);
+                vec3 sheen=windowLight(world,r,normal0,rim,d,paint.rgb);
+                float lamp=smoothstep(.41,.8,max(pane.r,pane.g));
+                vec3 interior=mix(vec3(.69,.86,1.13),vec3(1.32,1.11,.88),lamp);
+                float trim=1.-smoothstep(.18,1.6,edge);
+                float above=smoothstep(.0,1.,world.y*.008);
+                float bevel=1.-smoothstep(.06,.68,abs(face.x-width*.5));
+                pane=pane*interior*(.61+.38*pattern+.22*above)+sheen+light*(.48+.65*pane.b);
+                pane+=paint.rgb*trim*.24+vec3(1.,.48,.13)*lamp*(.13+.39*(1.-daylight));
+                pane+=vec3(.98,.56,.28)*bevel*sun;
+                float neon=1.-smoothstep(0.,5.,size0.y*.5-face.y);
+                pane+=neon*neon*paint.rgb*(.18+.28*rainfall);
                 c=mix(paint.rgb*.15,pane,smoothstep(.04,.94,edge));
             }else if(style>.5 && max(max(c.x,c.y),c.z)>.65){
                 c=c*1.1+.125;
@@ -72,7 +89,9 @@ const streetShader=new T.ShaderMaterial({
                 c=panel*vec3(.31,.38,.48)+c*.16+light*.64;
             }
             float fog=extinction(d,.46*world.y+.54*cameraPosition.y);
-            c=mix(c,mistColor(view),fog);
+            vec3 haze=mistColor(view)+vec3(.003,.051,.081)*(1.-smoothstep(5.,83.,world.y));
+            c=mix(c,haze,fog);
+            c*=vec3(1.02,1.,1.025);
             gl_FragColor=vec4(c*c,1.);
         }`
 });
@@ -87,7 +106,8 @@ const skyShader=new T.ShaderMaterial({
             vec2 uv=vec2(atan(n.x,-n.z)*.159155+.56358,clamp((lat*.414+max(0.,lat-.095)*.88+.08594)*1.7067,.02,.997));
             vec3 cloud=texture2D(sunset,uv).rgb;
             float d=distance(solar,n);
-            vec3 c=mix(vec3(.02,.034,.09)+cloud.b*.13,cloud*cloud*vec3(1.09,.864,1.04)+vec3(.03,.07,.155),daylight);
+            vec3 c=mix(vec3(.018,.034,.103)+cloud.b*.105,cloud*cloud*vec3(1.04,.84,1.07)+vec3(.017,.068,.173),daylight);
+            c+=vec3(.91,.42,.085)*sunlightPower()*exp(-d*3.1)*.34;
             c=mix(c,vec3(.1,.17,.26)*(.55+.84*cloud.b),storm);
             c+=sunlightPower()*vec3(1.,.58,.22)*(.67*exp(-d*6.)+1.6*(1.-smoothstep(.013,.015,d)));
             c=mix(mistColor(n),c,smoothstep(-.075,.13,n.y));

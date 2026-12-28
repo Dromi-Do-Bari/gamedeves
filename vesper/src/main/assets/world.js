@@ -24,6 +24,26 @@ function bridge(i,j){return hash(i,j,75)<.28 && block(i,j).h>55 && block(i,j-1).
 const matrix=new T.Matrix4(),tiles=new Map(),offsets=[],streetLights=[];
 for(let i=-7;i<=7;i++)for(let j=-7;j<=7;j++)offsets.push([i,j]);
 offsets.sort(([a,b],[c,d])=>a*a+b*b-c*c-d*d);
+// A block is built synchronously. Reuse scratch space instead of allocating
+// several thousand boxed numbers and temporary matrix arrays per crossing.
+function blockBuffer(capacity){
+    return {
+        matrices:new Float32Array(capacity*16),colors:new Float32Array(capacity*4),count:0,
+        write(x,y,z,w,h,d,color,style){
+            if(this.count*16===this.matrices.length){
+                const m=new Float32Array(this.matrices.length*2),c=new Float32Array(this.colors.length*2);
+                m.set(this.matrices);c.set(this.colors);this.matrices=m;this.colors=c;
+            }
+            const n=this.count++,a=n*16,b=n*4;
+            const m=this.matrices,c=this.colors;
+            m[a]=w;m[a+5]=h;m[a+10]=d;m[a+12]=x;m[a+13]=y;m[a+14]=z;m[a+15]=1;
+            c[b]=(color>>16)/255;c[b+1]=(color>>8&255)/255;c[b+2]=(color&255)/255;c[b+3]=style;
+        },
+        geometry(){return this.matrices.slice(0,this.count*16)},
+        paint(){return this.colors.slice(0,this.count*4)}
+    };
+}
+const fullBlock=blockBuffer(192),farBlock=blockBuffer(48),skyBlock=blockBuffer(12);
 let citySeed;
 function cityTile(i,j){
     if(seed!==citySeed){tiles.clear();citySeed=seed}
@@ -32,19 +52,15 @@ function cityTile(i,j){
     if(tile)return tile;
     // Keep an immutable list of the actual structural boxes even when the
     // renderer uses a cheaper skyline. The bridge crosses a tile boundary.
-    const solids=[],transforms=[],colors=[],farMatrices=[],farColors=[];
+    const solids=[];
     let shell=0,light;
-    const skyline=[],tints=[];
+    fullBlock.count=farBlock.count=skyBlock.count=0;
     function box(x,y,z,w,h,d,color,style=1){
-        const rgb=[(color>>16)/255,(color>>8&255)/255,(color&255)/255,style];
-        matrix.makeScale(w,h,d).setPosition(x,y,z);
-        transforms.push(...matrix.elements);colors.push(...rgb);
-        if(style===0 || style>=4 || h>9 && w===.56 || y===46 && h===5){
-            skyline.push(...matrix.elements);tints.push(...rgb);
-        }
-        if(h>=1.4 && (Math.max(w,d)>=8 || style===0) || style>=4 || h>8 && w>=.5){
-            farMatrices.push(...matrix.elements);farColors.push(...rgb);
-        }
+        fullBlock.write(x,y,z,w,h,d,color,style);
+        if(style===0 || style>=4 || h>9 && w===.56 || y===46 && h===5)
+            skyBlock.write(x,y,z,w,h,d,color,style);
+        if(h>=1.4 && (Math.max(w,d)>=8 || style===0) || style>=4 || h>8 && w>=.5)
+            farBlock.write(x,y,z,w,h,d,color,style);
         // Exclude decals, fine cables and trim. The road is below minimum altitude.
         if(y+h*.5>8 && w>=.4 && d>=.4 && h>=.3)
             solids.push({x,y,z,rx:w*.5,ry:h*.5,rz:d*.5});
@@ -56,8 +72,9 @@ function cityTile(i,j){
         for(const s of [-1,1])solids.push({x:x+s*5,y:46,z:z+50,rx:.2,ry:.65,rz:44});
     }
     build();
-    tile={i,j,b,solids,shell,light,skyline:new Float32Array(skyline),tints:new Float32Array(tints),matrices:new Float32Array(transforms),colors:new Float32Array(colors),
-        farMatrices:new Float32Array(farMatrices),farColors:new Float32Array(farColors)};
+    tile={i,j,b,solids,shell,light,skyline:skyBlock.geometry(),tints:skyBlock.paint(),
+        matrices:fullBlock.geometry(),colors:fullBlock.paint(),
+        farMatrices:farBlock.geometry(),farColors:farBlock.paint()};
     tiles.set(key,tile);
     return tile;
     function build(){
@@ -68,7 +85,7 @@ function cityTile(i,j){
             box(x,5,z-50+sign*6,86,.14,.18,col);
             box(x-50+sign*6,5,z,.18,.14,86,col);
         }
-        if(water){shell=colors.length/4;return}
+        if(water){shell=fullBlock.count;return}
         if(bridge(i,j)){
             box(x,46,z-50,10,5,90,0x151938);
             for(const side of [-1,1])box(x+side*5,46,z-50,.4,1.3,88,col);
@@ -124,7 +141,7 @@ function cityTile(i,j){
             box(x,y-8,az,31,.32,1.25,col);
             box(x,y,az+side*.53,30,15,.04,0,4+Math.floor(rand(9)*4));
         }
-        shell=colors.length/4;
+        shell=fullBlock.count;
         // Edge lights mark the physical limits of the corner and bridge.
         for(const sx of [-1,1])for(const sz of [-1,1]){
             box(x+sx*(w*.5-.16),h/tiers*.5,z+sz*d*.5,.34,h/tiers,.14,col);
@@ -243,6 +260,7 @@ function generate(cx,cz){
         activeTiles.push(t);
         if(t.light)streetLights.push(...t.light);
     }
+    captureSkyline();
 }
 // Amortise the next row across frames, bounded by one missing block per
 // presentation. Geometry, radar and collisions keep sharing the same cache.
@@ -256,17 +274,18 @@ function warmBorder(){
     if(along%2)cityTile(i+(r+1)*right,j+(along>>1)-r);
     else cityTile(i+(along>>1)-r,j+(r+1)*back);
 }
-function packCity(){
-    camera.getWorldDirection(viewDir);
-    const eye=camera.position;
+function packCity(view=camera){
+    view.getWorldDirection(viewDir);
+    const eye=view.position;
     if(!repack && packedAt.distanceToSquared(eye)<324 && packedDir.dot(viewDir)>.996)return;
     repack=false;packedAt.copy(eye);packedDir.copy(viewDir);
-    cityFrustum.setFromProjectionMatrix(matrix.multiplyMatrices(camera.projectionMatrix,camera.matrixWorldInverse));
+    cityFrustum.setFromProjectionMatrix(matrix.multiplyMatrices(view.projectionMatrix,view.matrixWorldInverse));
     const near=lean()?0:[1,0,16,24][quality];
     const far=lean()?1:[4,1,24,36][quality];
     let count=0;
     for(const tile of activeTiles){
         const {b,range2}=tile;
+        if(lean() && range2>25)continue;
         if(quality<3 || range2>25){
             const pad=26+10*Math.sqrt(range2);
             viewBounds.min.set(b.x-57-pad,-pad,b.z-95-pad);
@@ -274,14 +293,15 @@ function packCity(){
             if(!cityFrustum.intersectsBox(viewBounds))continue;
         }
         const distant=range2>far;
-        const horizon=quality<2 && range2>(lean()?5:9);
+        const horizon=quality<2 && range2>(lean()?4:8);
         const colors=horizon?tile.tints:distant?tile.farColors:tile.colors;
         const matrices=horizon?tile.skyline:distant?tile.farMatrices:tile.matrices;
         // Only the closest service decks need individual railings and pipes.
         const detailed=range2<=near && (quality>=2 || eye.y<46 || range2===0);
         const n=distant || detailed?colors.length/4:tile.shell;
-        towers.instanceMatrix.array.set(matrices.subarray(0,n*16),count*16);
-        params.array.set(colors.subarray(0,n*4),count*4);
+        const trim=n!==colors.length/4;
+        towers.instanceMatrix.array.set(trim?matrices.subarray(0,n*16):matrices,count*16);
+        params.array.set(trim?colors.subarray(0,n*4):colors,count*4);
         count+=n;
     }
     matrix.makeScale(2000,1,2000).setPosition(eye.x,0,eye.z);

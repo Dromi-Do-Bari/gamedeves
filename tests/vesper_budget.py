@@ -30,12 +30,35 @@ def main():
         normal = [page.evaluate('sampleScene()') for _ in range(13)][3:]
         print('Auto medians (triangles, calls, city boxes)', list(map(median, zip(*normal))))
         if page.evaluate("typeof adaptQuality==='function'"):
-            page.evaluate("for(let i=0;i<80;i++)adaptQuality(.08)")
+            page.evaluate("""()=>{
+                window.initialWidth=renderer.domElement.width;
+                window.disposals=0;
+                colorFrame.addEventListener('dispose',()=>disposals++);
+                for(let i=0;i<80;i++)adaptQuality(.08);
+            }""")
             low = [page.evaluate('sampleScene()') for _ in range(5)]
             print('Reduced load medians', list(map(median, zip(*low))))
             assert page.evaluate('lean() && scale===.52 && renderer.getContext().getError()===0')
             assert max(row[0] for row in low) < min(row[0] for row in normal)
-            assert page.evaluate('towers.material===streetShader && renderer.domElement.width<400')
+            assert page.evaluate('towers.material===streetShader && colorFrame.viewport.z<400')
+            assert page.evaluate('renderer.domElement.width===initialWidth && disposals===0')
+            page.evaluate("""()=>{
+                // Drifting either side of the road centre used to regenerate
+                // the entire district, including its light and skyline buffers.
+                pos.set(0,83,0);cell='';updateDistrict();
+                const version=skylineMap.version;
+                for(let i=0;i<80;i++){
+                    pos.x=i%2?1.5:-1.5;
+                    updateDistrict();
+                }
+                if(skylineMap.version!==version)throw Error('district thrashing');
+                pos.x=-5;updateDistrict();
+                if(skylineMap.version!==version+1)throw Error('missed district change');
+                for(const {i,j,b} of activeTiles){
+                    const index=((j&15)*16+(i&15))*4;
+                    if(outlines[index+2]!==b.h)throw Error('wrong reflection height');
+                }
+            }""")
         assert not errors, errors[:2]
         browser.close()
 

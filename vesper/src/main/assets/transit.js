@@ -137,8 +137,7 @@ const drone=prototypeMesh(90,p=>{
 const smallVehicle=prototypeMesh(420,p=>{
     p(0,0,0,2.54,.74,5.9,white,1);
     p(0,.49,0,2.2,.58,3.24,blueGlass,5);
-    p(0,0,2.96,1.6,.15,.06,lampWhite,2);
-    p(0,0,-2.96,1.6,.15,.06,brakeRed,2);
+    // The existing point-light batch supplies the lamps at this distance.
 });
 const fleet=[taxi,coupe,truck,bus,medical,drone];
 const lengths=[5.5,5.9,11,15,6.65,2.4];
@@ -173,7 +172,7 @@ function behindView(x,z,margin){
 function transitVehicle(id,x,y,z,along,dir,paint,street=false){
     if(!inView(x,y,z,9))return;
     const d=Math.hypot(camera.position.x-x,camera.position.y-y,camera.position.z-z);
-    if(d>(lean()?180:quality===0?270:405))return;
+    if(d>(lean()?158:quality===0?246:405))return;
     const far=d>(lean()?25:quality===0?41:quality===3?155:110);
     const heading=along?(dir>0?0:Math.PI):dir*Math.PI/2;
     const size=street?.77:1;
@@ -208,13 +207,15 @@ function vehicles(){
         const center=Math.round(axis/100);
         for(let lane=center-radius;lane<=center+radius;lane++){
             // Stacked sky lanes have distinct crossing altitudes.
+            const horizon=lean()?170:quality===0?258:415;
+            if(Math.abs(lane*100-axis)>horizon+18)continue;
             for(let j=0;j<8;j++){
                 sampleLane(laneSample,lane,along,j,base);
                 const {path,dir,kind,t,spacing,at:v,y}=laneSample;
                 const line=j+along*8,total=spacing===800?1:3;
                 for(let k=0;k<total;k++){
                     const u=v+(k===0?0:k===1?spacing:-spacing);
-                    if(Math.abs(u-base)>415)continue;
+                    if(Math.abs(u-base)>horizon)continue;
                     const x=along?path:u,z=along?u:path;
                     const proximity=Math.max(0,1-((x-pos.x)**2+(z-pos.z)**2)/1024);
                     const lift=kind===4 || !proximity?0:proximity*proximity*8*Math.exp(-((pos.y-y)**2)/54);

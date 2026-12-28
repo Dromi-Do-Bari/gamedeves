@@ -1,7 +1,7 @@
 function patrolLight(car){
     const pulse=.5+.5*Math.sin(time*16);
-    flashes[0].color.setRGB(.2+1.9*pulse,.006,.02);
-    flashes[1].color.setRGB(.008,.04+.16*(1-pulse),2.1-1.9*pulse);
+    flashes[0].setRGB(.2+1.9*pulse,.006,.02);
+    flashes[1].setRGB(.008,.04+.16*(1-pulse),2.1-1.9*pulse);
     if(car?.visible){
         surfaceUniforms.sirenPos.value.copy(car.position).y+=1.2;
         surfaceUniforms.sirenTint.value.set(pulse,.08,1-pulse);
@@ -183,11 +183,28 @@ function cityWatch(dt){
     if(c.lock>=1)endChase(c,true);
 }
 const distantCruisers=[null,buildCar(1,true).geometry,buildCar(2,true).geometry];
+// One beacon batch for every visible officer, including the grille lights.
+const strobes=new T.InstancedMesh(new T.BoxGeometry(),new T.MeshBasicMaterial(),cityPatrol.units.length*4);
+strobes.frustumCulled=false;strobes.count=0;patrolRoot.add(strobes);
+function addStrobes(model,far){
+    model.updateMatrix();
+    for(let i=0;i<2;i++){
+        const side=i*2-1;
+        matrix.makeScale(.78,.17,.42).setPosition(side*.41,1.21,.06).premultiply(model.matrix);
+        strobes.setMatrixAt(strobes.count,matrix);
+        strobes.setColorAt(strobes.count++,flashes[i]);
+        if(far)continue;
+        matrix.makeScale(.429,.0952,.1134).setPosition(side*.35,-.1,-3.61).premultiply(model.matrix);
+        strobes.setMatrixAt(strobes.count,matrix);
+        strobes.setColorAt(strobes.count++,flashes[i]);
+    }
+}
 function showPatrol(){
     patrolRoot.visible=true;drawCordon(cityPatrol);
     const c=cityPatrol;
     if(lookBack)rearCamera();
-    const detailRange=lean()?42:quality===0?62:110;
+    strobes.count=0;patrolLight((c.target||c.nearest)?.model);
+    const detailRange=lean()?32:quality===0?50:110;
     for(const u of c.units){
         if(!u.model.visible)continue;
         const d2=u.at.distanceToSquared(camera.position);
@@ -195,9 +212,10 @@ function showPatrol(){
         const far=d2>detailRange*detailRange;
         const body=u.role===2 && c.crew.includes(u)?2:1;
         u.model.geometry=(far?distantCruisers:hulls)[body];
-        for(const part of u.model.children)part.visible=!far || !!part.userData.beacon;
+        for(const part of u.model.children)part.visible=!far;
+        addStrobes(u.model,far);
     }
-    patrolLight((c.target||c.nearest)?.model);
+    if(strobes.count)strobes.instanceMatrix.needsUpdate=strobes.instanceColor.needsUpdate=true;
 }
 function cityRadar(w,h,x,y,radius){
     const c=cityPatrol;

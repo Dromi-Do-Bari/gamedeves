@@ -92,17 +92,17 @@ function arcadeLights(){
 arcadeLights();
 const darkroom=new T.ShaderMaterial({
     uniforms:{source:{value:print.texture},depth:{value:print.depthTexture},glow:{value:softA.texture},
-        screenSize:{value:screenSize},focus:{value:0},nozzle:{value:nozzleSpot},key:{value:keySpot},gain:{value:new T.Vector2()}},
+        screenSize:{value:screenSize},focus:{value:0},farPlane:{value:105},nozzle:{value:nozzleSpot},key:{value:keySpot},gain:{value:new T.Vector2()}},
     depthTest:false,depthWrite:false,vertexShader:compose.vertexShader,
     fragmentShader:`
     varying vec2 v;
     uniform sampler2D source,depth,glow;
     uniform vec2 screenSize,nozzle,key;
-    uniform float focus;
+    uniform float focus,farPlane;
     uniform vec2 gain;
     float distanceAt(vec2 uv){
         float z=texture2D(depth,uv).r;
-        return .09*105./(105.-z*104.91);
+        return .09*farPlane/(farPlane-z*(farPlane-.09));
     }
     float flare(vec2 center){
         vec2 d=(v-center)*vec2(screenSize.x/screenSize.y,1.);
@@ -139,31 +139,56 @@ const darkroom=new T.ShaderMaterial({
         #include <colorspace_fragment>
     }`
 });
+// Render one paused city exposure with the real flight shader and weather.
+// Repack for the photo lens, then invalidate the culling cache for flight.
+function cityExposure(){
+    const visible=craft.visible,at=craft.position.clone(),rot=craft.quaternion.clone();
+    const previousSky=sky.position.clone(),reflecting=wetUniforms.reflecting.value;
+    craft.position.copy(pos);craft.rotation.set(motion.nose,-yaw,motion.bank,'YXZ');
+    craft.visible=true;sky.position.copy(lens.position);wetUniforms.reflecting.value=false;
+    repack=true;packCity(lens);
+    renderer.setRenderTarget(print);
+    renderer.render(scene,lens);
+    craft.visible=visible;craft.position.copy(at);craft.quaternion.copy(rot);
+    sky.position.copy(previousSky);wetUniforms.reflecting.value=reflecting;repack=true;
+}
 function framePhoto(){
-    const macro=photo.pose===1;
+    const macro=photo.pose===1,city=photo.pose===3;
     echo.geometry=studioCar.geometry=craft.geometry;
     const ratio=width/height;
     const factor=orbit?.moved?Math.min(1,850/width):Math.min(1920/width,Math.sqrt(1760000/width/height),Math.max(devicePixelRatio,1.6));
     const w=Math.round(width*factor),h=Math.round(height*factor);
     if(renderer.domElement.width!==w || renderer.domElement.height!==h)renderer.setSize(w,h,false);
+    renderer.domElement.style.transform='';renderer.setViewport(0,0,w,h);
     screenSize.set(w,h);print.setSize(w,h);
     bounce.setSize(Math.ceil(w*.42),Math.ceil(h*.42));
     for(const rt of [softA,softB])rt.setSize(Math.ceil(w/4),Math.ceil(h/4));
-    const a=photo.angle,e=photo.elevation;
-    const center=macro?new T.Vector3(1.09,.12,2.93):new T.Vector3(0,-.055,0);
-    const dist=(macro?3.27:9.94)*Math.max(1,1.89/ratio);
-    lens.aspect=ratio;lens.fov=macro?35:36;lens.updateProjectionMatrix();
-    lens.position.set(Math.sin(a)*Math.cos(e),Math.sin(e),Math.cos(a)*Math.cos(e)).multiplyScalar(dist).add(center);
+    const a=photo.angle-(city?yaw:0),e=photo.elevation;
+    const center=city?pos:macro?new T.Vector3(1.09,.12,2.93):new T.Vector3(0,-.055,0);
+    const dist=(city?8.23:macro?3.27:9.94)*Math.max(1,1.89/ratio);
+    lens.aspect=ratio;lens.far=city?1600:105;lens.fov=city?42:macro?35:36;lens.updateProjectionMatrix();
+    // When parked against a tower, try the nearest unobstructed angle.
+    for(let i=0;i<24;i++){
+        const angle=a+(i%2?1:-1)*Math.ceil(i*.5)*Math.PI/12;
+        lens.position.set(Math.sin(angle)*Math.cos(e),Math.sin(e),Math.cos(angle)*Math.cos(e)).multiplyScalar(dist).add(center);
+        if(!city || lineOfSight(center,lens.position))break;
+    }
     lens.lookAt(center);lens.updateMatrixWorld();
     const u=darkroom.uniforms;
     u.focus.value=dist-(macro?.4:1.9);
+    u.farPlane.value=lens.far;
     const nozzle=new T.Vector3(1.54,-.15,3.29).project(lens);
     nozzleSpot.set(nozzle.x*.5+.5,nozzle.y*.5+.5);
     const light=new T.Vector3(.72,.053,-3.58).project(lens);
     keySpot.set(light.x*.5+.5,light.y*.5+.5);
     u.gain.value.set(macro?.36*Math.max(0,Math.cos(a)):0,macro?0:.51*Math.max(0,-Math.cos(a)));
-    renderer.setRenderTarget(bounce);renderer.render(bounceScene,lens);
-    renderer.setRenderTarget(print);renderer.render(booth,lens);
+    if(city){
+        u.gain.value.set(0,0);
+        cityExposure();
+    }else{
+        renderer.setRenderTarget(bounce);renderer.render(bounceScene,lens);
+        renderer.setRenderTarget(print);renderer.render(booth,lens);
+    }
     drawPass(extract,print,softA,1/w,1/h);
     drawPass(blur,softA,softB,1/softA.width,0);
     drawPass(blur,softB,softA,0,1/softB.height);
@@ -171,7 +196,7 @@ function framePhoto(){
     photo.dirty=false;
 }
 function posePhoto(i){
-    photo.pose=i;photo.angle=[2.29,.49,.71][i];photo.elevation=[.114,.143,.17][i];
+    photo.pose=i;photo.angle=[2.29,.49,.71,-.61][i];photo.elevation=[.114,.143,.17,.072][i];
     for(const [k,b] of [...$('poses').children].entries())b.setAttribute('aria-pressed',i===k);
     photo.dirty=true;
 }

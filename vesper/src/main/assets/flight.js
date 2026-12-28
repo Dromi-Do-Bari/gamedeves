@@ -59,7 +59,7 @@ window.suspendFlight=()=>{
     $('notice').hidden=true;
     $('training').disabled=$('challenge').disabled=$('next').disabled=!!cityPatrol.target || lesson.active;
     $('status').textContent='Город '+seed+'   /   '+career.credits+' кр.   /   Отрывов '+career.escapes+
-        (meter.fps?'   /   '+meter.fps+' FPS   /   P95 '+meter.p95+' мс   /   '+renderer.domElement.width+' × '+renderer.domElement.height:'');
+        (meter.fps?'   /   '+meter.fps+' FPS   /   P95 '+meter.p95+' мс   /   '+colorFrame.viewport.z+' × '+colorFrame.viewport.w:'');
     muteDrive();
 };
 $('pause').onclick=suspendFlight;
@@ -69,6 +69,8 @@ function resumeFlight(){
     remainder=0;lastPose.copy(pos);lastYaw=yaw;
     document.body.classList.remove('paused');
     paused=false;prev=performance.now();
+    clockDebt=0;
+    meter.bins.fill(0);meter.frames=meter.seconds=0;
     $('menu').hidden=$('terminal').hidden=true;
     lastHud=-1;
 }
@@ -170,6 +172,9 @@ for(const name of ['gas','brake','drift']){
 function resize(){
     width=innerWidth;height=innerHeight;
     hud.width=width;hud.height=height;
+    shade=g.createLinearGradient(0,0,0,height);
+    shade.addColorStop(0,'#03071ad9');shade.addColorStop(.24,'#05071a00');
+    shade.addColorStop(.68,'#03071a00');shade.addColorStop(1,'#03071ade');
     sizeTargets();
     if(photo.active)photo.dirty=true;
     camera.aspect=width/height;camera.updateProjectionMatrix();
@@ -192,12 +197,28 @@ function updateLights(){
     points.setDrawRange(0,streetLights.length/3);
 }
 let lastPositionSave=-10,lastDisplay=-100;
+let saveQueued=false;
+function flushPosition(){
+    saveQueued=false;
+    if(!paused)save();
+}
+function queuePositionSave(){
+    if(saveQueued || lesson.active)return;
+    saveQueued=true;
+    if(window.requestIdleCallback)requestIdleCallback(flushPosition,{timeout:850});
+    else setTimeout(flushPosition,0);
+}
+let streamX=0,streamZ=0;
 function updateDistrict(){
+    // Roads follow grid boundaries. A tiny bank either side of the centre
+    // line must not repeatedly rebuild the neighbourhood or its shadows.
+    if(cell && Math.abs(pos.x-streamX*100-50)<54 && Math.abs(pos.z-streamZ*100-50)<54)return;
     const cx=Math.floor(pos.x/100),cz=Math.floor(pos.z/100);
     if(cell!==cx+','+cz){
+        streamX=cx;streamZ=cz;
         cell=cx+','+cz;generate(cx,cz);updateLights();
         $('district').textContent=names[region(cx,cz)].toUpperCase();
-        if(time-lastPositionSave>1){save();lastPositionSave=time}
+        if(time-lastPositionSave>1){queuePositionSave();lastPositionSave=time}
     }
 }
 function move(dt){
@@ -210,12 +231,10 @@ function move(dt){
     updateDistrict();
 }
 const hudDelta=new T.Vector3();
+let shade;
 function display(){
     const w=width,h=height;
     g.clearRect(0,0,w,h);
-    const shade=g.createLinearGradient(0,0,0,h);
-    shade.addColorStop(0,'#03071ad9');shade.addColorStop(.24,'#05071a00');
-    shade.addColorStop(.68,'#03071a00');shade.addColorStop(1,'#03071ade');
     g.fillStyle=shade;g.fillRect(0,0,w,h);
     g.textAlign='center';g.font='bold 14px monospace';
     if(lesson.active){drawLesson(w,h);cockpit(w,h);return}
@@ -252,6 +271,21 @@ function measureFrame(delta){
     }
     meter.bins.fill(0);meter.frames=meter.seconds=0;
 }
+// Retire a short vsync scheduling error over several presentations. A real
+// hitch is capped at ten simulation steps, with no long catch-up queue.
+let clockDebt=0;
+function flightInterval(dt){
+    if(dt<=0)return 0;
+    if(dt>=.04){
+        const elapsed=Math.min(dt+clockDebt,10*tick);
+        clockDebt=0;
+        return elapsed;
+    }
+    const error=clamp((dt-frameBudget+clockDebt)*.68,-.008,.008);
+    const step=dt+clockDebt-error;
+    clockDebt=error;
+    return step;
+}
 function frame(ms){
     const delta=prev?Math.max(0,(ms-prev)/1000):tick;
     prev=ms;
@@ -261,16 +295,18 @@ function frame(ms){
         observeStreet(delta);
     }else if(!paused){
         if(delta>0)measureFrame(delta);
-        advance(lesson.active && lesson.stage===3?delta*.55:delta);
+        adaptQuality(delta);
+        const dt=flightInterval(delta);
+        advance(lesson.active && lesson.stage===3?dt*.55:dt);
         if(!paused){
-            followCamera(delta);
+            followCamera(dt);
             if(lesson.active)patrolRoot.visible=false;
             else showPatrol();
             drawEffects();
             if(time>=noticeUntil)$('notice').hidden=true;
             mixDrive();
             vehicles();
-            renderCity(delta);
+            renderCity(dt);
             if(lesson.active || ms-lastDisplay>=32 || lastHud<0){
                 display();lastDisplay=ms;
             }

@@ -22,19 +22,14 @@ const lampBeam=new T.ShaderMaterial({
         }`
 });
 const beamShape=new T.CylinderGeometry(.13,1.44,12,16,1,true).rotateX(Math.PI/2);
-const flashes=[0xff184b,0x207eff].map(color=>new T.MeshBasicMaterial({color}));
+const flashes=[new T.Color(),new T.Color()];
+// Both sides of the additive light volume can be drawn in one pass.
+lampBeam.forceSinglePass=true;
 for(const car of [craft,cruiser]){
-    for(let i=0;i<2;i++){
-        const s=i*2-1;
+    for(const s of [-1,1]){
         const beam=new T.Mesh(beamShape,lampBeam);
         beam.position.set(s*.73,.045,-9.6);beam.scale.y=.48;
         car.add(beam);
-        if(car!==craft){
-            const bar=new T.Mesh(new T.BoxGeometry(.78,.17,.42),flashes[i]);
-            bar.position.set(s*.41,1.21,.06);car.add(bar);
-            const grille=bar.clone();bar.userData.beacon=true;grille.position.set(s*.35,-.1,-3.61);grille.scale.set(.55,.56,.27);
-            car.add(grille);
-        }
     }
 }
 function rearCamera(){

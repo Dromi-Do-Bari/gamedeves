@@ -128,3 +128,4 @@ body.paused :is(header,footer,#hud,#zone,#drift){visibility:hidden}
 #photoGarage{position:absolute;right:9px;top:10px;font-size:.92em;padding:8px;color:#ffdc94}
 #photoMenu{color:#ffdf91;border-color:#ffbf69}
 @media(max-height:360px){#poses button,#exitPhoto{padding:7px 12px}}
+@media(max-width:520px){#poses button{padding:7px 8px;font-size:12px}#poses{gap:4px}}

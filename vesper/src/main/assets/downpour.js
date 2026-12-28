@@ -49,7 +49,7 @@ const rain=new T.Mesh(rainGeo,new T.ShaderMaterial({
 rain.frustumCulled=false;rain.renderOrder=4;scene.add(rain);
 function updateRain(){
     const u=rain.material.uniforms;
-    u.pixel.value.set(2/renderer.domElement.width,2/renderer.domElement.height);
+    u.pixel.value.set(2/colorFrame.viewport.z,2/colorFrame.viewport.w);
     if(observing)u.motionBlur.value.set(0,0,0);
     else u.motionBlur.value.set(speed*Math.sin(yaw),motion.vertical,-speed*Math.cos(yaw));
     rainGeo.instanceCount=Math.floor((lean()?560:[1400,560,3600,5300][quality])*climate.rainfall.value);

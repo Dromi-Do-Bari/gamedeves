@@ -21,6 +21,17 @@ def main():
                 frame(prev+1000/60);
                 check(renderer.getContext().getError()===0,'WebGL');
             };
+            const jitter=[.022,.011,.021,.012,.008,.001,.005,.033,.016];
+            let elapsed=0,simulated=0;
+            for(const interval of jitter){
+                elapsed+=interval;
+                const dt=flightInterval(interval);
+                check(dt>0,'positive step');
+                simulated+=dt;
+            }
+            check(Math.abs(elapsed-simulated-clockDebt)<1e-8,'jitter compensation');
+            check(flightInterval(.21)===10*tick && clockDebt===0,'long stall');
+            check(Math.abs(flightInterval(frameBudget)-frameBudget)<1e-8,'no catch-up queue');
             for(let i=0;i<60;i++)measureFrame(i%10===0?.033:.016);
             check(meter.fps===56 && meter.p95===33,'frame times');
             for(let i=0;i<12;i++)adaptQuality(.022);
@@ -51,6 +62,19 @@ def main():
             }
             check(partial>=20 && partial<130,'diagonal antialiasing');
             renderer.setRenderTarget(null);result.dispose();texture.dispose();
+            resetBudget();
+            const previousScale=scale;
+            for(let i=0;i<3;i++)adaptQuality(.034);
+            check(lean() && scale===previousScale-.24,'early downshift');
+            for(let i=0;i<120;i++)adaptQuality(frameBudget);
+            check(!lean() && scale>.79,'probe higher quality');
+            for(let i=0;i<3;i++)adaptQuality(.034);
+            const stable=scale;
+            for(let i=0;i<120;i++)adaptQuality(frameBudget);
+            check(lean() && stable===scale && recoveryWindow===240,'prevent oscillation');
+            draw();
+            window.compact=renderer.domElement.style.transform;
+            check(compact.startsWith('scale('),'composited scene');
             window.startState=[pos.toArray(),time,career.hp,career.credits,quality];
         }""")
         page.tap('#pause')
@@ -77,6 +101,18 @@ def main():
         page.evaluate('draw();check(photo.angle>1 && print.width<=640,"orbit")')
         page.mouse.up()
         page.evaluate('draw();check(print.width>640,"full resolution")')
+        page.locator('#poses button').nth(3).tap()
+        page.evaluate("""()=>{
+            const poses=()=>JSON.stringify([craft.position,craft.rotation,craft.visible,
+                camera.position,camera.quaternion,sky.position,wetUniforms.reflecting.value]);
+            const before=poses();
+            draw();
+            check(photo.pose===3 && lens.far===1600 && lineOfSight(pos,lens.position),'city view');
+            check(poses()===before && repack && !renderer.domElement.style.transform,'restore scene');
+            const stamp=renderer.info.render.frame;
+            draw();
+            check(renderer.info.render.frame===stamp,'paused city idle');
+        }""")
         page.touchscreen.tap(288, 174)
         assert not page.locator('#exitPhoto').is_visible()
         page.touchscreen.tap(288, 174)
@@ -100,6 +136,8 @@ def main():
             draw();check(photo.pose===2,'rear');
             check(vesperBack() && !terminal.hidden,'return to garage');
             check(vesperBack() && !paused,'return to flight');
+            draw();
+            check(renderer.domElement.style.transform===compact && !repack,'flight viewport');
             for(let i=0;i<2;i++){
                 suspendFlight();$('quality').click();resumeFlight();draw();
                 if(i===0)check(screenQuad.material===resolveEdges,'economy smoothing');
