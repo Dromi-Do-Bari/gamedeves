@@ -185,6 +185,8 @@ function cityWatch(dt){
 const distantCruisers=[null,buildCar(1,true).geometry,buildCar(2,true).geometry];
 // One beacon batch for every visible officer, including the grille lights.
 const strobes=new T.InstancedMesh(new T.BoxGeometry(),new T.MeshBasicMaterial(),cityPatrol.units.length*4);
+// Instance colours must exist before compiling the shared beacon shader.
+strobes.setColorAt(0,flashes[0]);
 strobes.frustumCulled=false;strobes.count=0;patrolRoot.add(strobes);
 function addStrobes(model,far){
     model.updateMatrix();
@@ -215,7 +217,8 @@ function showPatrol(){
         for(const part of u.model.children)part.visible=!far;
         addStrobes(u.model,far);
     }
-    if(strobes.count)strobes.instanceMatrix.needsUpdate=strobes.instanceColor.needsUpdate=true;
+    uploadPrefix(strobes.instanceMatrix,strobes.count);
+    uploadPrefix(strobes.instanceColor,strobes.count);
 }
 function cityRadar(w,h,x,y,radius){
     const c=cityPatrol;

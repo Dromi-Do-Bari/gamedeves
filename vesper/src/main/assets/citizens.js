@@ -126,15 +126,22 @@ function place(mesh,x,y,z,angle,size,tint,phase=0){
     mesh.instanceColor.setXYZ(k,(tint>>16)/255,(tint>>8&255)/255,(tint&255)/255);
     mesh.geometry.attributes.stride.setXY(k,phase,0);
 }
+// Three clears updateRanges after upload. Reuse the range object, even
+// when a mesh was culled or hidden during the previous presentation.
+function uploadPrefix(attribute,count){
+    if(!count)return;
+    const range=attribute.prefixRange ??= {start:0,count:0};
+    range.count=count*attribute.itemSize;
+    attribute.updateRanges[0]=range;
+    attribute.needsUpdate=true;
+}
 function uploadTown(){
     for(const m of townsfolk){
-        for(const attr of [m.instanceMatrix,m.instanceColor,m.geometry.attributes.stride]){
-            attr.clearUpdateRanges();
-            if(m.count){
-                attr.addUpdateRange(0,m.count*attr.itemSize);
-                attr.needsUpdate=true;
-            }
-        }
+        m.visible=m.count>0;
+        if(!m.visible)continue;
+        uploadPrefix(m.instanceMatrix,m.count);
+        uploadPrefix(m.instanceColor,m.count);
+        if(m===distantWalker || walkers.includes(m))uploadPrefix(m.geometry.attributes.stride,m.count);
     }
 }
 const ink=0x141b2a,white=0xf5fbff,blueGlass=0x284363;
@@ -222,7 +229,7 @@ const balustrade=prototypeMesh(64,p=>{
     for(let i=-9;i<=9;i++)p(i*4.25,.48,0,.11,.96,.11,0x263645);
 });
 function crowd(cx,cz){
-    contact.count=0;
+    contact.count=0;contact.visible=false;
     const radius=lean()?56:quality===0?88:quality===3?205:150;
     if(camera.position.y>radius+13)return;
     const close=lean()?14:quality===0?20:quality===3?44:30;
@@ -230,7 +237,7 @@ function crowd(cx,cz){
     for(const [dx,dz] of offsets){
         if(Math.abs(dx)>3 || Math.abs(dz)>3)continue;
         const i=cx+dx,j=cz+dz;
-        const b=block(i,j);
+        const b=cityTile(i,j).b;
         const range=Math.hypot(b.x-camera.position.x,12-camera.position.y,b.z-camera.position.z);
         if(b.water || range>radius+58 || !inView(b.x,12,b.z,60))continue;
         for(let side=0;side<4;side++){
@@ -270,5 +277,5 @@ function crowd(cx,cz){
             }
         }
     }
-    contact.instanceMatrix.needsUpdate=true;
+    contact.visible=contact.count>0;uploadPrefix(contact.instanceMatrix,contact.count);
 }

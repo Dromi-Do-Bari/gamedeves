@@ -129,3 +129,5 @@ body.paused :is(header,footer,#hud,#zone,#drift){visibility:hidden}
 #photoMenu{color:#ffdf91;border-color:#ffbf69}
 @media(max-height:360px){#poses button,#exitPhoto{padding:7px 12px}}
 @media(max-width:520px){#poses button{padding:7px 8px;font-size:12px}#poses{gap:4px}}
+#chaseStats{font:600 .94em/1.35 system-ui;color:#91f5e3;letter-spacing:0;font-variant-numeric:tabular-nums}
+@media(max-height:360px){#menu #chaseStats{font-size:11px}#menu h1{line-height:1.05}}

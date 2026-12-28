@@ -44,12 +44,18 @@ function blockBuffer(capacity){
     };
 }
 const fullBlock=blockBuffer(192),farBlock=blockBuffer(48),skyBlock=blockBuffer(12);
+// Direct-mapped hot cache for collision rays, radar and nearby pedestrians.
+// Cells are keyed by both coordinates, including across negative grid lines.
+const nearbyTiles=new Array(256);
+function cellSlot(i,j){return (i&15)|((j&15)<<4)}
 let citySeed;
 function cityTile(i,j){
-    if(seed!==citySeed){tiles.clear();citySeed=seed}
+    if(seed!==citySeed){tiles.clear();nearbyTiles.fill(null);citySeed=seed}
+    const slot=cellSlot(i,j),hot=nearbyTiles[slot];
+    if(hot && hot.i===i && hot.j===j)return hot;
     const key=i+','+j;
     let tile=tiles.get(key);
-    if(tile)return tile;
+    if(tile){nearbyTiles[slot]=tile;return tile}
     // Keep an immutable list of the actual structural boxes even when the
     // renderer uses a cheaper skyline. The bridge crosses a tile boundary.
     const solids=[];
@@ -75,7 +81,7 @@ function cityTile(i,j){
     tile={i,j,b,solids,shell,light,skyline:skyBlock.geometry(),tints:skyBlock.paint(),
         matrices:fullBlock.geometry(),colors:fullBlock.paint(),
         farMatrices:farBlock.geometry(),farColors:farBlock.paint()};
-    tiles.set(key,tile);
+    tiles.set(key,tile);nearbyTiles[slot]=tile;
     return tile;
     function build(){
         // Suspended road deck and luminous lane markers.
@@ -244,14 +250,48 @@ function lineOfSight(a,b){
 // Repack visible blocks only after crossing a cell or moving beyond the
 // guard band. Keep the high-quality shadow neighbourhood independent of yaw.
 const activeTiles=[],cityFrustum=new T.Frustum(),viewBounds=new T.Box3();
-const packedAt=new T.Vector3(),packedDir=new T.Vector3(),viewDir=new T.Vector3();
+const packedAt=new T.Vector3(),viewDir=new T.Vector3();
+const packedFrustum=new T.Frustum(),packedMirror=new T.Frustum();
+const packedReflectionAt=new T.Vector3(),shadowTiles=[];
+// Reuse a packed list only while every side plane stays inside its guard
+// band. Checking normals also catches changes of roll or field of view.
+function insideGuard(eye){
+    if(repack || packedAt.distanceToSquared(eye)>100)return false;
+    if(quality>=2 && packedReflectionAt.distanceToSquared(reflectedCamera.position)>100)return false;
+    for(let i=0;i<6;i++){
+        if(quality>=2 && mirrorFrustum.planes[i].normal.distanceToSquared(packedMirror.planes[i].normal)>.0036)return false;
+        if(cityFrustum.planes[i].normal.distanceToSquared(packedFrustum.planes[i].normal)>.0036)return false;
+    }
+    return true;
+}
+function outsideBox(m,k,pad,planes){
+    const x=m[k+12],y=m[k+13],z=m[k+14],w=m[k]*.5,h=m[k+5]*.5,d=m[k+10]*.5;
+    for(let j=0;j<6;j++){
+        const plane=planes[j],n=plane.normal;
+        const radius=w*Math.abs(n.x)+h*Math.abs(n.y)+d*Math.abs(n.z);
+        if(n.x*x+n.y*y+n.z*z+plane.constant+radius < -pad)return true;
+    }
+    return false;
+}
+// The matrix buffer only contains scales and translations. Every slot starts
+// diagonal, so compacting a visible box needs just six transform writes.
+function putBox(index,m,k,c,off){
+    const a=towers.instanceMatrix.array,b=params.array,d=index*16,s=index*4;
+    a[d]=m[k];a[d+5]=m[k+5];a[d+10]=m[k+10];
+    a[d+12]=m[k+12];a[d+13]=m[k+13];a[d+14]=m[k+14];
+    b[s]=c[off];b[s+1]=c[off+1];b[s+2]=c[off+2];b[s+3]=c[off+3];
+}
 let repack=true;
 function generate(cx,cz){
     shadowDirty=true;repack=true;
     placeVents(cx,cz);
     const reach=quality===1?4:quality===0?6:7;
     const cacheRadius=reach+1;
-    for(const [key,t] of tiles)if(Math.abs(t.i-cx)>cacheRadius || Math.abs(t.j-cz)>cacheRadius)tiles.delete(key);
+    for(const [key,t] of tiles)if(Math.abs(t.i-cx)>cacheRadius || Math.abs(t.j-cz)>cacheRadius){
+        const index=cellSlot(t.i,t.j);
+        if(nearbyTiles[index]===t)nearbyTiles[index]=null;
+        tiles.delete(key);
+    }
     streetLights.length=activeTiles.length=0;
     for(const [dx,dz] of offsets){
         if(Math.abs(dx)>reach || Math.abs(dz)>reach)continue;
@@ -277,9 +317,14 @@ function warmBorder(){
 function packCity(view=camera){
     view.getWorldDirection(viewDir);
     const eye=view.position;
-    if(!repack && packedAt.distanceToSquared(eye)<324 && packedDir.dot(viewDir)>.996)return;
-    repack=false;packedAt.copy(eye);packedDir.copy(viewDir);
     cityFrustum.setFromProjectionMatrix(matrix.multiplyMatrices(view.projectionMatrix,view.matrixWorldInverse));
+    if(insideGuard(eye))return;
+    repack=false;packedAt.copy(eye);packedFrustum.copy(cityFrustum);
+    const mirrored=quality>=2 && view===camera;
+    shadowTiles.length=0;
+    if(mirrored){
+        packedMirror.copy(mirrorFrustum);packedReflectionAt.copy(reflectedCamera.position);
+    }
     const near=lean()?0:[1,0,16,24][quality];
     const far=lean()?1:[4,1,24,36][quality];
     let count=0;
@@ -290,7 +335,7 @@ function packCity(view=camera){
             const pad=26+10*Math.sqrt(range2);
             viewBounds.min.set(b.x-57-pad,-pad,b.z-95-pad);
             viewBounds.max.set(b.x+50+pad,Math.max(52,b.h+30)+pad,b.z+50+pad);
-            if(!cityFrustum.intersectsBox(viewBounds))continue;
+            if(!cityFrustum.intersectsBox(viewBounds) && (!mirrored || !mirrorFrustum.intersectsBox(viewBounds)))continue;
         }
         const distant=range2>far;
         const horizon=quality<2 && range2>(lean()?4:8);
@@ -299,16 +344,25 @@ function packCity(view=camera){
         // Only the closest service decks need individual railings and pipes.
         const detailed=range2<=near && (quality>=2 || eye.y<46 || range2===0);
         const n=distant || detailed?colors.length/4:tile.shell;
-        const trim=n!==colors.length/4;
-        towers.instanceMatrix.array.set(trim?matrices.subarray(0,n*16):matrices,count*16);
-        params.array.set(trim?colors.subarray(0,n*4):colors,count*4);
-        count+=n;
+        if(quality===3){
+            tile.shadowSource=matrices;tile.shadowCount=n;
+            shadowTiles.push(tile);
+        }
+        // Translating the eye by 10 m and rotating a unit plane by .06
+        // moves its boundary by at most 10 + .06 * distance to a vertex.
+        const reach=Math.hypot(Math.abs(b.x-eye.x)+58,Math.abs(b.z-eye.z)+96,
+            Math.max(Math.abs(eye.y),Math.abs(b.h+32-eye.y)));
+        const guard=10.1+.061*reach;
+        const mirrorGuard=guard+.061*2*Math.abs(eye.y);
+        for(let j=0;j<n;j++){
+            if(outsideBox(matrices,j*16,guard,cityFrustum.planes) &&
+               (!mirrored || outsideBox(matrices,j*16,mirrorGuard,mirrorFrustum.planes)))continue;
+            putBox(count++,matrices,j*16,colors,j*4);
+        }
     }
     matrix.makeScale(2000,1,2000).setPosition(eye.x,0,eye.z);
     towers.setMatrixAt(count,matrix);params.setXYZW(count,0,0,0,2);
     towers.count=count+1;
-    towers.instanceMatrix.clearUpdateRanges();params.clearUpdateRanges();
-    towers.instanceMatrix.addUpdateRange(0,towers.count*16);
-    params.addUpdateRange(0,towers.count*4);
-    towers.instanceMatrix.needsUpdate=params.needsUpdate=true;
+    uploadPrefix(towers.instanceMatrix,towers.count);
+    uploadPrefix(params,towers.count);
 }

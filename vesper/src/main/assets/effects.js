@@ -10,7 +10,7 @@ const lampBeam=new T.ShaderMaterial({
     vertexShader:`varying vec2 v;varying float facing;
         void main(){
             v=uv;
-            vec4 eye=modelViewMatrix*vec4(position,1.);
+            vec4 eye=modelViewMatrix*(instanceMatrix*vec4(position,1.));
             facing=abs(dot(normalize(normalMatrix*normal),normalize(eye.xyz)));
             gl_Position=projectionMatrix*eye;
         }`,
@@ -25,13 +25,13 @@ const beamShape=new T.CylinderGeometry(.13,1.44,12,16,1,true).rotateX(Math.PI/2)
 const flashes=[new T.Color(),new T.Color()];
 // Both sides of the additive light volume can be drawn in one pass.
 lampBeam.forceSinglePass=true;
-for(const car of [craft,cruiser]){
-    for(const s of [-1,1]){
-        const beam=new T.Mesh(beamShape,lampBeam);
-        beam.position.set(s*.73,.045,-9.6);beam.scale.y=.48;
-        car.add(beam);
-    }
-}
+// Both cones have the same normal matrix. Share the vertices, lighting and
+// draw call within each car, including every cloned pursuit vehicle.
+const headlamps=new T.InstancedMesh(beamShape,lampBeam,2);
+headlamps.position.set(0,.045,-9.6);headlamps.scale.y=.48;
+headlamps.setMatrixAt(0,matrix.makeTranslation(-.73,0,0));
+headlamps.setMatrixAt(1,matrix.makeTranslation(.73,0,0));
+craft.add(headlamps);cruiser.add(headlamps.clone());
 function rearCamera(){
     const x=pos.x+Math.sin(yaw)*8,z=pos.z-Math.cos(yaw)*8;
     craft.visible=safe(x,pos.y+2.1,z);
@@ -51,7 +51,7 @@ const dye=new T.BufferAttribute(new Float32Array(lines.array.length),3);
 lineGeo.setAttribute('position',lines);lineGeo.setAttribute('color',dye);
 const streamers=new T.Mesh(lineGeo,new T.MeshBasicMaterial({side:T.DoubleSide,transparent:true,
     vertexColors:true,blending:T.AdditiveBlending,opacity:.77,depthWrite:false}));
-streamers.frustumCulled=false;effectsRoot.add(streamers);
+streamers.material.forceSinglePass=true;streamers.frustumCulled=false;effectsRoot.add(streamers);
 function recordTrails(dt){
     ribbonTime+=dt;
     if(ribbonTime<1/60)return;
@@ -106,6 +106,9 @@ function drawEffects(){
             vertex(a,side,-1);vertex(b,side,1);vertex(b,side,-1);
         }
     }
-    lineGeo.setDrawRange(0,n);lines.needsUpdate=dye.needsUpdate=true;
     streamers.visible=chase && craft.visible && n>0;
+    if(streamers.visible){
+        lineGeo.setDrawRange(0,n);
+        uploadPrefix(lines,n);uploadPrefix(dye,n);
+    }
 }

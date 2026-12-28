@@ -194,7 +194,8 @@ reflectedCamera.layers.set(3);
 for(const object of [towers,sky,craft,...townsfolk,lamps,strobes,halos])object.layers.enable(3);
 for(const u of cityPatrol.units)u.model.layers.enable(3);
 const refDir=new T.Vector3(),planeTop=new T.Vector3(),planeNormal=new T.Vector3();
-function drawReflection(){
+const mirrorFrustum=new T.Frustum();
+function prepareReflection(){
     const cam=reflectedCamera;
     cam.projectionMatrix.copy(camera.projectionMatrix);
     // A single planar pass favours wet asphalt when looking along a road,
@@ -209,6 +210,10 @@ function drawReflection(){
     camera.getWorldDirection(refDir).reflect(planeNormal);
     cam.lookAt(refDir.add(cam.position));cam.updateMatrixWorld();
     wetUniforms.mirrorVP.value.multiplyMatrices(cam.projectionMatrix,cam.matrixWorldInverse);
+    mirrorFrustum.setFromProjectionMatrix(wetUniforms.mirrorVP.value);
+}
+function drawReflection(){
+    const cam=reflectedCamera;
     wetUniforms.mirror.value=null;
     wetUniforms.inMirror.value=true;
     sky.position.copy(cam.position);
@@ -216,6 +221,7 @@ function drawReflection(){
     const facade=towers.material;
     towers.material=streetShader;
     renderer.render(scene,cam);
+    discardDepth();
     towers.material=facade;
     wetUniforms.inMirror.value=false;
     wetUniforms.mirror.value=reflection.texture;
@@ -253,6 +259,22 @@ function adaptQuality(dt){
     if(next!==scale){scale=next;applyViewport()}
     frameCount=frameSum=lateFrames=0;
 }
+// Include hidden objects such as the EMP field, sparks and drift ribbons
+// in the initial program cache. Compile for the same offscreen colour space
+// used in flight. No waiting on a shader or GPU readback in the frame loop.
+function prepareFlight(){
+    renderer.setRenderTarget(colorFrame);
+    renderer.compile(scene,camera);
+    renderer.setRenderTarget(null);
+}
+// Single-sample flight and mirror passes never read depth again. On a
+// tile-based GPU the driver can drop it without a store to system memory.
+// Keep the MSAA targets and the High fog and photo depth textures intact.
+const flightGL=renderer.getContext();
+const depthOnly=[flightGL.DEPTH_ATTACHMENT];
+function discardDepth(){
+    flightGL.invalidateFramebuffer(flightGL.FRAMEBUFFER,depthOnly);
+}
 function renderCity(dt){
     forecast(dt);
     const rush=clamp((groundSpeed()-49)/110+(motion.burst>0?.62:0)+motion.slide*.12,0,1);
@@ -266,6 +288,7 @@ function renderCity(dt){
     if(quality>=2)drawReflection();
     renderer.setRenderTarget(colorFrame);
     renderer.render(scene,camera);
+    if(quality<2)discardDepth();
     if(quality===3)scatter();
     if(quality>=2){
         drawPass(extract,colorFrame,softA,1/colorFrame.width,1/colorFrame.height);

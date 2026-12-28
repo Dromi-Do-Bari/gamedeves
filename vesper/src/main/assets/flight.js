@@ -60,6 +60,9 @@ window.suspendFlight=()=>{
     $('training').disabled=$('challenge').disabled=$('next').disabled=!!cityPatrol.target || lesson.active;
     $('status').textContent='Город '+seed+'   /   '+career.credits+' кр.   /   Отрывов '+career.escapes+
         (meter.fps?'   /   '+meter.fps+' FPS   /   P95 '+meter.p95+' мс   /   '+colorFrame.viewport.z+' × '+colorFrame.viewport.w:'');
+    const report=$('chaseStats');
+    report.hidden=pursuitMeter.seconds<1;
+    if(!report.hidden)report.textContent=pursuitStats();
     muteDrive();
 };
 $('pause').onclick=suspendFlight;
@@ -107,7 +110,7 @@ window.onkeydown=e=>{
 };
 window.onkeyup=e=>{keys[e.code]=false;if(e.code==='KeyB')lookBack=false};
 const zone=$('zone'),wheel=$('wheel');
-let originX,originY,lift=0;
+let originX,originY,lift=0,steerDirty=false;
 function axis(delta){
     const range=clamp(height*.14,38,86);
     return Math.sign(delta)*clamp((Math.abs(delta)-7)/(range-7),0,1);
@@ -116,6 +119,12 @@ function drag(e){
     if(e.pointerId!==stickId)return;
     turn=axis(e.clientX-originX);
     lift=axis(originY-e.clientY);
+    steerDirty=true;
+}
+// A phone may deliver multiple touches between two frames. Apply the last
+// visual position once, without delaying the continuous control inputs.
+function paintSteering(){
+    steerDirty=false;
     $('rim').setAttribute('transform','rotate('+turn*68+' 80 80)');
     $('knob').setAttribute('cy',80-lift*46);
 }
@@ -138,17 +147,23 @@ zone.onlostpointercapture=e=>{if(e.pointerId===stickId)center()};
 // The right thumb can slide from throttle to drift and back without
 // releasing capture. Independent pointers still work for separate pedals.
 const pedals=new Map();
+let pedalBounds=null;
+function pedalTarget(name){
+    // The destination is always the unpressed pedal. Read its hit area once
+    // per thumb transition instead of forcing layout on every pointermove.
+    return pedalBounds ??= $(name).getBoundingClientRect();
+}
 function pedalFor(id){
     for(const [name,pointer] of pedals)if(id===pointer)return name;
 }
 function releasePedal(id){
     const name=pedalFor(id);
     if(!name)return;
-    pedals.delete(name);$(name).classList.remove('held');
+    pedalBounds=null;pedals.delete(name);$(name).classList.remove('held');
     if(name==='brake')reverseDelay=0;
 }
 function pressPedal(name,id){
-    pedals.set(name,id);$(name).classList.add('held');
+    pedalBounds=null;pedals.set(name,id);$(name).classList.add('held');
 }
 for(const name of ['gas','brake','drift']){
     const button=$(name);
@@ -162,7 +177,7 @@ for(const name of ['gas','brake','drift']){
         const current=pedalFor(e.pointerId);
         if(!current || current==='brake' || paused)return;
         const next=current==='gas'?'drift':'gas';
-        const r=$(next).getBoundingClientRect();
+        const r=pedalTarget(next);
         if(e.clientX<r.left || e.clientX>r.right || e.clientY<r.top || e.clientY>r.bottom || pedals.has(next))return;
         releasePedal(e.pointerId);pressPedal(next,e.pointerId);
     };
@@ -170,6 +185,7 @@ for(const name of ['gas','brake','drift']){
     button.onlostpointercapture=e=>releasePedal(e.pointerId);
 }
 function resize(){
+    pedalBounds=null;
     width=innerWidth;height=innerHeight;
     hud.width=width;hud.height=height;
     shade=g.createLinearGradient(0,0,0,height);
@@ -259,16 +275,39 @@ function display(){
 // RAF intervals capture missed presentations, including short stutters
 // hidden by the mean. Use an integer millisecond histogram without sorting.
 const meter={frames:0,seconds:0,fps:0,p95:0,bins:new Uint16Array(251)};
+// Keep the most recent pursuit separate from the rolling one-second FPS.
+// Record raw RAF intervals before the simulation clock is smoothed or capped.
+const pursuitMeter={active:false,seconds:0,frames:0,late:0,bins:new Uint32Array(1001)};
+function measurePursuit(delta,active){
+    const sample=pursuitMeter;
+    if(!active){sample.active=false;return}
+    if(!sample.active){
+        sample.frames=sample.late=sample.seconds=0;
+        sample.bins.fill(0);sample.active=true;
+    }
+    sample.frames++;sample.seconds+=delta;
+    if(delta>.025)sample.late++;
+    sample.bins[Math.min(1000,Math.round(delta*1000))]++;
+}
+function percentile95(sample){
+    let remaining=Math.ceil(sample.frames*.95);
+    for(let i=0;i<sample.bins.length;i++){
+        remaining-=sample.bins[i];
+        if(remaining<=0)return i;
+    }
+}
+function pursuitStats(){
+    const sample=pursuitMeter;
+    const p95=percentile95(sample);
+    return 'Погоня · '+Math.round(sample.seconds)+' с　'+Math.round(sample.frames/sample.seconds)+
+        ' FPS　P95 '+p95+(p95===1000?'+':'')+' мс　Дольше 25 мс · '+sample.late+' из '+sample.frames;
+}
 function measureFrame(delta){
     meter.bins[Math.min(250,Math.round(delta*1000))]++;
     meter.frames++;meter.seconds+=delta;
     if(meter.seconds<1)return;
     meter.fps=Math.round(meter.frames/meter.seconds);
-    let remaining=Math.ceil(meter.frames*.95);
-    for(let i=0;i<meter.bins.length;i++){
-        remaining-=meter.bins[i];
-        if(remaining<=0){meter.p95=i;break}
-    }
+    meter.p95=percentile95(meter);
     meter.bins.fill(0);meter.frames=meter.seconds=0;
 }
 // Retire a short vsync scheduling error over several presentations. A real
@@ -294,11 +333,15 @@ function frame(ms){
     }else if(observing){
         observeStreet(delta);
     }else if(!paused){
-        if(delta>0)measureFrame(delta);
+        if(delta>0){
+            measureFrame(delta);
+            measurePursuit(delta,!!cityPatrol.target && !lesson.active);
+        }
         adaptQuality(delta);
         const dt=flightInterval(delta);
         advance(lesson.active && lesson.stage===3?dt*.55:dt);
         if(!paused){
+            if(steerDirty)paintSteering();
             followCamera(dt);
             if(lesson.active)patrolRoot.visible=false;
             else showPatrol();
@@ -321,5 +364,6 @@ window.addEventListener('DOMContentLoaded',()=>{
     move(0);
     forecast(0,true);
     resize();
+    prepareFlight();
     requestAnimationFrame(frame);
 });

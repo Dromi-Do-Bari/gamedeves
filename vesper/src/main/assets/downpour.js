@@ -23,12 +23,18 @@ const rain=new T.Mesh(rainGeo,new T.ShaderMaterial({
         float box=drop.w>.75?16.:46.;
         vec3 velocity=vec3(1.+storm*4.+sin(clock*.65)*.7,-13.-drop.w*8.,.8+storm*2.);
         vec3 offset=mod(drop.xyz*box+velocity*clock-cameraPosition+.5*box,box)-.5*box;
+        // Both smoothstep factors are identically zero at these limits.
+        // Clip the entire ribbon before computing its screen-space width.
+        float d2=dot(offset,offset);
+        if(d2>=.25*box*box || d2<=.64){
+            gl_Position=vec4(0.,0.,2.,1.);return;
+        }
         vec4 a=projectionMatrix*viewMatrix*vec4(cameraPosition+offset,1.);
         vec4 b=projectionMatrix*viewMatrix*vec4(cameraPosition+offset+(velocity-motionBlur)*(.013+.006*drop.w),1.);
         vec2 shift=(b.xy/max(.1,b.w)-a.xy/max(.1,a.w))/pixel;
         vec2 side=normalize(vec2(-shift.y,shift.x)+.0001);
         vec4 vertex=mix(a,b,position.y);
-        float dist=length(offset);
+        float dist=sqrt(d2);
         vertex.xy+=side*pixel*position.x*vertex.w*clamp(2.4/max(.4,dist),.77,2.);
         gl_Position=vertex;
         uv0=position.xy;

@@ -160,9 +160,11 @@ const streetForward=new T.Vector3();
 const trafficView=new T.Frustum(),trafficSphere=new T.Sphere();
 function inView(x,y,z,r){
     // Retain reflected traffic for the two presets with a second camera.
-    if(observing || quality>=2)return !behindView(x,z,r);
+    if(observing)return !behindView(x,z,r);
     trafficSphere.center.set(x,y,z);trafficSphere.radius=r;
-    return trafficView.intersectsSphere(trafficSphere);
+    if(quality<2)return trafficView.intersectsSphere(trafficSphere);
+    return !behindView(x,z,r) &&
+        (trafficView.intersectsSphere(trafficSphere) || mirrorFrustum.intersectsSphere(trafficSphere));
 }
 // A vertical reflection keeps the same horizontal heading. Only trim instances
 // behind both cameras, and keep the full circle when looking up or down.
@@ -196,6 +198,7 @@ function transitVehicle(id,x,y,z,along,dir,paint,street=false){
 function vehicles(){
     for(const m of townsfolk)m.count=0;
     camera.getWorldDirection(streetForward);
+    if(quality>=2)prepareReflection();
     trafficView.setFromProjectionMatrix(matrix.multiplyMatrices(camera.projectionMatrix,camera.matrixWorldInverse));
     if(Math.abs(streetForward.y)>.24)streetForward.set(0,0,0);
     rescue.count=lampCount=skids.count=0;
@@ -242,11 +245,10 @@ function vehicles(){
             }
         }
     }
-    for(const attr of [skids.instanceMatrix,lightColor,lightPosition]){
-        const count=attr===skids.instanceMatrix?skids.count:lampCount;
-        attr.clearUpdateRanges();
-        if(count){attr.addUpdateRange(0,count*attr.itemSize);attr.needsUpdate=true}
-    }
+    skids.visible=skids.count>0;
+    uploadPrefix(skids.instanceMatrix,skids.count);
+    uploadPrefix(lightColor,lampCount);
+    uploadPrefix(lightPosition,lampCount);
     vehicleLights.setDrawRange(0,lampCount);
 
     crowd(cx,cz);

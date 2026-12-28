@@ -65,17 +65,33 @@ const sky=new T.Mesh(new T.SphereGeometry(1300,20,12),new T.ShaderMaterial({
     }`
 }));
 sky.renderOrder=10;scene.add(sky);
-const geo=new T.BoxGeometry();
+// Only one face per axis can face a perspective camera on an opaque box.
+// Reuse each positive face for its opposite, with the original UV orientation,
+// winding and diagonal. The orthographic shadow map still uses all six faces.
+const shadowBox=new T.BoxGeometry(),geo=shadowBox.clone();
+const boxIndices=shadowBox.index.array;
+geo.setIndex([0,12,24].flatMap(start=>Array.from(boxIndices.slice(start,start+6))));
+const facingBoxGLSL=`
+    vec3 boxPosition(out vec3 outward){
+        vec3 toEye=cameraPosition-instanceMatrix[3].xyz;
+        float side=dot(toEye,normal)<0.?-1.:1.;
+        outward=normal*side;
+        // BoxGeometry mirrors X and Z on the end faces and Y and Z on top.
+        vec3 flip=normal.y>.5?vec3(1.,side,side):vec3(side,1.,side);
+        return position*flip;
+    }
+`;
 const params=new T.InstancedBufferAttribute(new Float32Array(20000*4),4);
 geo.setAttribute('spec',params);
 const towers=new T.InstancedMesh(geo,new T.ShaderMaterial({
  uniforms:wetUniforms,
- vertexShader:`attribute vec4 spec; varying vec4 s; varying vec3 p,n,localPos,span;
+ vertexShader:facingBoxGLSL+`attribute vec4 spec; varying vec4 s; varying vec3 p,n,localPos,span;
  void main(){
-    vec4 world=instanceMatrix*vec4(position,1.);
-    p=world.xyz; n=normal; s=spec;
+    vec3 corner=boxPosition(n);
+    vec4 world=instanceMatrix*vec4(corner,1.);
+    p=world.xyz; s=spec;
     span=vec3(instanceMatrix[0].x,instanceMatrix[1].y,instanceMatrix[2].z);
-    localPos=position*span;
+    localPos=corner*span;
     gl_Position=projectionMatrix*viewMatrix*world;
  }`,
  fragmentShader:atmosphere+skylineGLSL+surfaceGLSL+`
@@ -126,7 +142,7 @@ const towers=new T.InstancedMesh(geo,new T.ShaderMaterial({
     return front*vec3(.88,.9,.96)*(.84+.35*smoothstep(.4,.96,max(max(front.r,front.g),front.b)));
  }
  void main(){
-    if(inMirror && p.y<5.1)discard;
+    // Reflections use the separate street shader. No discard in this pass.
     vec3 c=s.rgb;
     vec3 view=normalize(p-cameraPosition);
     float dist=length(p-cameraPosition);
@@ -229,4 +245,33 @@ const towers=new T.InstancedMesh(geo,new T.ShaderMaterial({
  }`
 }),20000);
 towers.frustumCulled=false;
-towers.layers.enable(2);scene.add(towers);
+scene.add(towers);
+// Keep the shadow submission separate. Buildings behind the pilot can
+// cast visible shadows. Allocate the extra instance buffer only on High.
+let casters;
+const sunFrustum=new T.Frustum();
+function packShadows(){
+    if(!casters){
+        casters=new T.InstancedMesh(shadowBox,shadowOnly,towers.instanceMatrix.count);
+        casters.layers.set(2);casters.frustumCulled=false;
+        casters.instanceMatrix.setUsage(T.DynamicDrawUsage);scene.add(casters);
+    }
+    const planes=sunFrustum.setFromProjectionMatrix(surfaceUniforms.sunVP.value).planes;
+    const a=casters.instanceMatrix.array;
+    let count=0;
+    for(const tile of shadowTiles){
+        const src=tile.shadowSource;
+        for(let j=0;j<tile.shadowCount;j++){
+            const k=j*16;
+            if(outsideBox(src,k,.1,planes))continue;
+            const d=count++*16;
+            a[d]=src[k];a[d+5]=src[k+5];a[d+10]=src[k+10];
+            a[d+12]=src[k+12];a[d+13]=src[k+13];a[d+14]=src[k+14];
+        }
+    }
+    // The sea plane is the final instance in every city pack.
+    towers.getMatrixAt(towers.count-1,matrix);
+    casters.setMatrixAt(count++,matrix);
+    casters.count=count;
+    uploadPrefix(casters.instanceMatrix,count);
+}

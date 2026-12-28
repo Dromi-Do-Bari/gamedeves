@@ -3,27 +3,32 @@
 const studioCity=towers.material,studioSky=sky.material;
 const streetShader=new T.ShaderMaterial({
     uniforms:wetUniforms,
-    vertexShader:climateGLSL+`
+    vertexShader:climateGLSL+facingBoxGLSL+`
         attribute vec4 spec;
-        varying vec4 paint;
-        varying vec3 world,normal0,size0;
+        flat varying vec4 paint;
+        flat varying vec3 normal0,size0;
+        varying vec3 world;
         varying vec2 face;
-        varying float sun;
+        flat varying float sun,pattern;
         void main(){
-            paint=spec;normal0=normal;
-            world=(instanceMatrix*vec4(position,1.)).xyz;
+            paint=spec;
+            vec3 corner=boxPosition(normal0);
+            world=(instanceMatrix*vec4(corner,1.)).xyz;
             size0=vec3(instanceMatrix[0].x,instanceMatrix[1].y,instanceMatrix[2].z);
-            vec3 local=position*size0;
-            face=vec2(dot(local,vec3(normal.z,0.,-normal.x)),local.y);
-            sun=max(0.,dot(normal,solar))*sunlightPower();
+            vec3 local=corner*size0;
+            face=vec2(dot(local,vec3(normal0.z,0.,-normal0.x)),local.y);
+            sun=max(0.,dot(normal0,solar))*sunlightPower();
+            // All curtain glass within a single box belongs to the same block.
+            pattern=fract(dot(floor(instanceMatrix[3].xz*.01),vec2(.71,.34)));
             gl_Position=projectionMatrix*viewMatrix*vec4(world,1.);
         }`,
     fragmentShader:climateGLSL+skylineGLSL+`
         uniform sampler2D towers,arcade,neon,grit;
-        varying vec4 paint;
-        varying vec3 world,normal0,size0;
+        flat varying vec4 paint;
+        flat varying vec3 normal0,size0;
+        varying vec3 world;
         varying vec2 face;
-        varying float sun;
+        flat varying float sun,pattern;
         void main(){
             vec3 view=world-cameraPosition;
             float d=length(view);
@@ -59,7 +64,6 @@ const streetShader=new T.ShaderMaterial({
                     c+=vec3(.42,.28,.09)*step(abs(mod(across+50.,100.)-50.),.12)*step(.45,fract((world.x+world.z)*.18));
                 }
             }else if(style<.5 && side<.5){
-                float pattern=fract(dot(floor(world.xz*.01),vec2(.71,.34)));
                 float id=step(.49,pattern);
                 vec2 tc=vec2(face.x/18.+pattern,world.y/18.25);
                 vec2 uv=fract(tc);

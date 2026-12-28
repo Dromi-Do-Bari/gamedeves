@@ -43,7 +43,8 @@ vec3 mistColor(vec3 ray){
     vec3 base=mix(vec3(.054,.095,.21),vec3(.207,.355,.52),daylight);
     float facing=max(0.,dot(ray,solar));
     base=mix(base,vec3(.17,.28,.36),storm*.8);
-    return base+sunlightPower()*pow(facing,6.)*vec3(.76,.344,.122);
+    float cube=facing*facing*facing;
+    return base+sunlightPower()*(cube*cube)*vec3(.76,.344,.122);
 }
 float extinction(float d,float y){
     float layer=exp(-max(0.,y-8.)*.012);

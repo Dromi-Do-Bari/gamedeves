@@ -81,7 +81,7 @@ sunlight.layers.set(2);
 const sunlightTarget=new T.WebGLRenderTarget(1536,1536,{
     depthTexture:new T.DepthTexture(1536,1536,T.UnsignedIntType)
 });
-const shadowOnly=new T.MeshDepthMaterial({side:T.DoubleSide});
+const shadowOnly=new T.MeshDepthMaterial({side:T.DoubleSide,colorWrite:false});
 const lastLight=new T.Vector3(Infinity,Infinity,Infinity);
 let shadowDirty=true;
 const sunAxis=climate.solar.value;
@@ -96,9 +96,8 @@ function sunlightPass(){
     sunlight.lookAt(lastLight);
     sunlight.updateMatrixWorld();
     u.sunVP.value.multiplyMatrices(sunlight.projectionMatrix,sunlight.matrixWorldInverse);
-    scene.overrideMaterial=shadowOnly;
+    packShadows();
     renderer.setRenderTarget(sunlightTarget);renderer.render(scene,sunlight);
-    scene.overrideMaterial=null;
     u.sunDepth.value=sunlightTarget.depthTexture;
     shadowDirty=false;
 }

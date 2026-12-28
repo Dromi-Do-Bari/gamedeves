@@ -32,6 +32,10 @@ def main():
             check(Math.abs(elapsed-simulated-clockDebt)<1e-8,'jitter compensation');
             check(flightInterval(.21)===10*tick && clockDebt===0,'long stall');
             check(Math.abs(flightInterval(frameBudget)-frameBudget)<1e-8,'no catch-up queue');
+            for(let i=0;i<120;i++)measurePursuit(i%10===0?.033:frameBudget,true);
+            measurePursuit(.5,false);
+            check(pursuitMeter.frames===120 && pursuitMeter.late===12,'pursuit samples only');
+            check(percentile95(pursuitMeter)===33,'pursuit P95');
             for(let i=0;i<60;i++)measureFrame(i%10===0?.033:.016);
             check(meter.fps===56 && meter.p95===33,'frame times');
             for(let i=0;i<12;i++)adaptQuality(.022);
@@ -79,6 +83,8 @@ def main():
         }""")
         page.tap('#pause')
         assert 'P95 33' in page.inner_text('#status')
+        assert '12 из 120' in page.inner_text('#chaseStats')
+        page.evaluate('measurePursuit(.017,true);check(pursuitMeter.frames===1 && !pursuitMeter.late,"new pursuit")')
         page.tap('#photoMenu')
         page.evaluate("""()=>{
             draw();
@@ -87,6 +93,19 @@ def main():
             check(studioCar.geometry===craft.geometry && echo.geometry===craft.geometry,'flight hull');
             check(hulls.every(g=>g.attributes.base && g.attributes.kind.array.includes(4)),'thrusters');
             check($('poses').children[1].textContent==='Турбина','engine close-up');
+            for(const hull of hulls){
+                const index=hull.index.array;
+                check(new Set(index).size<index.length*.8,'reuse vertices');
+                for(const attr of Object.values(hull.attributes)){
+                    for(let i=0;i<index.length;i++){
+                        if(i===index[i])continue;
+                        for(let c=0;c<attr.itemSize;c++){
+                            if(attr.array[i*attr.itemSize+c]!==attr.array[index[i]*attr.itemSize+c])
+                                throw Error('different hull attribute');
+                        }
+                    }
+                }
+            }
             check(plumes.every(p=>Math.abs(p.position.x)===1.54 && p.position.y===-.15),'jet alignment');
             window.still=renderer.info.render.frame;
             draw();
