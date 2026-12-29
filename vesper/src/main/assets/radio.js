@@ -55,17 +55,31 @@ const radio=(()=>{
         mixDrive(true);playClip('tune',.13);say(key);
     }
     $('replayLine').onclick=()=>say(lineKey);
+    const raceBrief=pages[2][1];
     function begin(){
-        open('',career.chapter===0);
+        if(!terminal.hidden || !panel.hidden || photo.active)return;
+        if(!career.prologue && !career.chapter && !cityPatrol.target && !run && !lesson.active && !home && !observing){
+            opening.start(paused);return;
+        }
+        open();
+    }
+    function restart(){
+        // Preserve the one-time awards, including pre-0.20 saves.
+        career.chapter=career.channel=career.relay=career.prologue=0;
+        pages[2][1]=raceBrief;
+        init();save();
     }
     function init(){
         if(!Number.isInteger(career.chapter) || career.chapter<0 || career.chapter>4)career.chapter=0;
         if(![1,2].includes(career.channel) || career.chapter!==4)career.channel=0;
+        if(career.chapter)career.prologue=1;
+        if(career.chapter===4)career.episodePaid=1;
+        if(career.relay)career.relayPaid=1;
         $('frequency').textContent=career.chapter<4?'◉ СЮЖЕТ　'+(career.chapter+1)+'/4':'◉ ЭФИР　73.1';
         $('airMenu').textContent=career.chapter<4?'Сюжет':'Эфир';
     }
-    function open(reason='',prologue=false){
-        if(run || lesson.active || observing || home || photo.active || !terminal.hidden || !panel.hidden)return;
+    function open(reason='',prologue=false,voice='first'){
+        if(opening.active || run || lesson.active || observing || home || photo.active || !terminal.hidden || !panel.hidden)return;
         if(cityPatrol.target){notify('Уходи от патруля, чтобы выйти в эфир');return}
         fromMenu=paused && !reason;
         suspendFlight();
@@ -82,6 +96,7 @@ const radio=(()=>{
             'Запись услышал весь город. Арку отключили, а пилоты теперь выходят на старт под своими именами.'):line;
         $('objective').textContent=reason || (index===4?
             (quiet?'Включён «Тихий канал». Эхо готово за 15 с вместо 20.':'Включён «Открытый канал». На старте 72% нитро вместо 56%.'):goal);
+        if(index===3 && career.episodePaid)$('objective').textContent='Выбери модуль заново. Награду за это дело ты уже получил.';
         $('alternative').hidden=!choice;
         $('respond').textContent=index===4?(fromMenu?'К ПАУЗЕ':'В ГОРОД'):choice?'СТЕРЕТЬ  ·  ЭХО −5 С':(reason?'ПОВТОРИТЬ':button)+'　»';
         $('alternative').textContent=index===4?(quiet?'СМЕНИТЬ НА НИТРО':'СМЕНИТЬ НА ЭХО'):'В ЭФИР  ·  НИТРО +16%';
@@ -99,11 +114,11 @@ const radio=(()=>{
             $('fileNumber').textContent='ЭПИЛОГ　/　ЛИНИЯ 03';
             $('radioText').textContent=(quiet?'На тихом канале два щелчка.':'В прямой эфир пробилась сирена.')+
                 ' Скорая застряла у кордона. Открой проход передатчиком, и за тобой пройдут медики.';
-            $('objective').textContent=reason || 'Лети прямо. За 100 м нажми «Импульс» над тормозом и пройди сквозь бирюзовое поле.'+(career.relay?'':' +100 кр.');
+            $('objective').textContent=reason || 'Лети прямо. За 100 м нажми «Импульс» над тормозом и пройди сквозь бирюзовое поле.'+(career.relayPaid?'':' +100 кр.');
             $('respond').textContent=reason?'ЕЩЁ РАЗ':'К КОРДОНУ';
         }
         panel.hidden=false;
-        transmit(intro?'first':['signal','pursuit','race','choice','medic'][index]);
+        transmit(intro?voice:['signal','pursuit','race','choice','medic'][index]);
     }
     function dismiss(){
         stopSpeech();
@@ -113,7 +128,7 @@ const radio=(()=>{
     }
     function setChannel(channel){
         dispatch=false;transmit('live');
-        if(career.chapter===3)career.credits+=180;
+        if(career.chapter===3 && !career.episodePaid)career.credits+=180;
         career.channel=channel;career.chapter=4;
         init();save();
         $('radioTitle').textContent=channel===1?'Тихий канал':'Открытый канал';
@@ -175,8 +190,9 @@ const radio=(()=>{
                 'Кордон всё ещё закрыт. Держи газ. Когда «Импульс» загорится бирюзовым, нажми его вторым пальцем.');
             return;
         }
-        const reward=!career.relay;
-        if(reward){career.credits+=100;career.relay=1;save()}
+        const reward=!career.relayPaid;
+        if(reward)career.credits+=100;
+        career.relay=career.relayPaid=1;save();
         suspendFlight();$('menu').hidden=true;
         fromMenu=intro=dispatch=false;
         $('onAir').textContent='●　ПРЯМОЙ ЭФИР';
@@ -281,10 +297,10 @@ const radio=(()=>{
         setChannel(career.chapter===4 && career.channel===2?1:2);
     };
     $('dismiss').onclick=dismiss;
-    $('air').onclick=$('airMenu').onclick=()=>open();
+    $('air').onclick=$('airMenu').onclick=begin;
     $('quitFlight').onclick=leaveSortie;$('retryFlight').onclick=startSortie;
     $('intercepted').onclick=()=>{freeFlight();open()};
-    return {get home(){return home},init,begin,open,dismiss,step,flyingLesson,pursuitEnded,present,hud,startRace,finishRace,
+    return {get home(){return home},init,begin,restart,open,dismiss,step,flyingLesson,pursuitEnded,present,hud,startRace,finishRace,
         result,raceHud,leaveRace(){body.classList.remove('investigating')},
         suspend(){panel.hidden=true;$('airMenu').disabled=lesson.active || !!cityPatrol.target}};
 })();

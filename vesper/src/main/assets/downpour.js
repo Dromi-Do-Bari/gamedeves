@@ -63,7 +63,8 @@ function updateRain(dt=0){
     rainWind+=dt*storm;
     u.wind.value.set(1+4*storm+.7*Math.sin(time*.65),.8+2*storm);
     u.pixel.value.set(2/colorFrame.viewport.z,2/colorFrame.viewport.w);
-    if(observing)u.motionBlur.value.set(0,0,0);
+    if(opening.active)u.motionBlur.value.set(0,0,-opening.speed);
+    else if(observing)u.motionBlur.value.set(0,0,0);
     else{
         const s=Math.sin(yaw),c=Math.cos(yaw);
         u.motionBlur.value.set(speed*s+motion.lateral*c,motion.vertical,-speed*c+motion.lateral*s);

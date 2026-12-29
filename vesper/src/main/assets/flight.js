@@ -16,7 +16,7 @@ window.addEventListener('pointermove',e=>{
 });
 window.addEventListener('pointerup',e=>{if(lookId===e.pointerId)lookId=null});
 let reverseDelay=0,lookBack=false,lastHud=-1,width,height,stickId;
-const career={chapter:0,relay:0,channel:0,passes:0,selected:0,wins:0,finishes:0,bests:{},medals:{},hp:100,credits:0,motor:0,brakes:0,vertical:0,body:1,escapes:0,longest:0,slides:0,bestSlide:0};
+const career={chapter:0,relay:0,channel:0,prologue:0,episodePaid:0,relayPaid:0,passes:0,selected:0,wins:0,finishes:0,bests:{},medals:{},hp:100,credits:0,motor:0,brakes:0,vertical:0,body:1,escapes:0,longest:0,slides:0,bestSlide:0};
 function reset(){
     pos.set(0,83,0);
     pitch=-.105;yaw=0;cell='';
@@ -40,7 +40,7 @@ try{
 if(!safe(pos.x,pos.y,pos.z))reset();
 // Keep the old save's inactive fields intact for installs upgraded from 0.10.
 function save(){
-    if(lesson.active)return;
+    if(lesson.active || opening.active)return;
     try{
         const data=JSON.parse(localStorage.vesper2||'{}');
         const origin=run?.home || radio.home;
@@ -57,6 +57,7 @@ function release(){
 }
 window.suspendFlight=()=>{
     if(!$('title').hidden){window.muteDrive?.();return}
+    if(opening.active){opening.pause();return}
     $('homeBtn').disabled=!!cityPatrol.target;
     closePhoto();leaveObservation();
     radio.suspend();
@@ -96,12 +97,15 @@ $('next').onclick=()=>{
     clearPatrol();seed=Math.floor(Math.random()*999999);reset();followSnap=true;save();$('resume').click();
 };
 window.onblur=()=>{
+    if(!$('coldOpen').hidden){opening.pause();return}
     if($('title').hidden)release();
     window.muteDrive?.();
 };
 // Android Back exits only when a second press is made on the pause menu.
 window.vesperBack=()=>{
+    if($('restartDialog').open){$('restartDialog').close();return true}
     if(!$('title').hidden)return false;
+    if(opening.active){opening.finish();return true}
     if(!$('transmission').hidden){radio.dismiss();return true}
     if(!$('championship').hidden){closeGrid();return true}
     if(!paused && cinemaActive()){skipScene();return true}
@@ -115,8 +119,19 @@ window.vesperBack=()=>{
 };
 document.addEventListener('visibilitychange',()=>{if(document.hidden)suspendFlight()});
 window.onkeydown=e=>{
+    if($('restartDialog').open)return;
     if(!$("title").hidden){
         if(e.code==="Enter" && !e.repeat && !$("launchpad").hidden && e.target===document.body)$("startStory").click();
+        return;
+    }
+    if(opening.active){
+        if(['Escape','Enter','Space'].includes(e.code)){
+            e.preventDefault();
+            if(!e.repeat){
+                if(opening.held && e.code!=='Escape')opening.resume();
+                else opening.finish();
+            }
+        }
         return;
     }
     if(e.code==="KeyV" && !e.repeat && !paused){invertCordon();return}
@@ -126,7 +141,7 @@ window.onkeydown=e=>{
     }
     if(photo.active || !$('championship').hidden || !$('transmission').hidden)return;
     if(!e.repeat && e.code==='KeyX'){launchEcho();return}
-    if(!e.repeat && e.code==='KeyF' && !paused){radio.open();return}
+    if(!e.repeat && e.code==='KeyF' && !paused){radio.begin();return}
     if(radio.home && ['KeyJ','KeyR'].includes(e.code))return;
     if(!paused && !run && !e.repeat && e.code==='KeyR'){openGrid();return}
     if(run && e.code==='KeyJ')return;
@@ -379,7 +394,9 @@ function flightInterval(dt){
 function frame(ms,scheduled=0){
     const delta=prev?Math.max(0,(ms-prev)/1000):tick;
     prev=ms;
-    if(photo.active){
+    if(opening.active){
+        if(!opening.held)opening.frame(delta);
+    }else if(photo.active){
         if(photo.dirty)framePhoto();
     }else if(observing){
         observeStreet(delta);
@@ -446,7 +463,7 @@ function canPresent(ms,gl){
 function presentFlight(ms){
     requestAnimationFrame(presentFlight);
     if(document.hidden)return;
-    if(paused && !observing && !(photo.active && photo.dirty))return;
+    if(paused && !observing && !(photo.active && photo.dirty) && (!opening.active || opening.held))return;
     if(!paused && run?.phase==='result' && lastHud>=0)return;
     if(!canPresent(ms,flightGL))return;
     frame(ms,scheduledInterval);

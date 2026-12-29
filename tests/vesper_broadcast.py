@@ -34,6 +34,8 @@ with sync_playwright() as pw:
     assert js("!enabled && !driveAudio.voice && localStorage.vesperAudio==='off'")
     tap('#titleSound')
     tap('#startStory')
+    assert js('paused && opening.active && !$("coldOpen").hidden')
+    tap('#skipOpening')
     assert js('paused && $("radioTitle").textContent==="Двойник" && !!driveAudio.voice')
     js('window.previousVoice=driveAudio.voice')
     tap('#replayLine')

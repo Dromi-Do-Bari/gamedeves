@@ -67,14 +67,21 @@ h1,p{margin:0}p{line-height:1.8;color:#cedaf6}
             <button id="startStory"><span><small id="storyTag">СЮЖЕТ　01</small><span id="storyName">Чужой номер</span></span><em>»</em></button>
             <button id="play">Свободный полёт<em>›</em></button>
             <button id="school">Обучение</button><button id="titleRaces">Гонки</button>
+            <button id="restartStory"><span aria-hidden="true">↺</span> Начать сюжет заново</button>
         </div>
     </nav>
     <button id="titleSound" aria-label="Звук" aria-pressed="true" hidden>
         <svg viewBox="0 0 24 24"><path fill="currentColor" d="M2 9H6L12 4V20L6 15H2Z"/><path fill="none" stroke="currentColor" stroke-width="2" d="M15 8Q19 12 15 16M18 5Q25 12 18 19"/></svg>
         <span id="titleSoundText">Звук</span>
     </button>
-    <div id="titleBar"><span>НОЧНАЯ СМЕНА</span>V 0.19.0</div>
+    <div id="titleBar"><span>НОЧНАЯ СМЕНА</span>V 0.20.0</div>
 </main>
+<dialog id="restartDialog" aria-labelledby="restartHeading" aria-describedby="restartInfo">
+    <small>FM 73.1　/　ЧУЖОЙ НОМЕР</small>
+    <h2 id="restartHeading">Начать сюжет заново?</h2>
+    <p id="restartInfo">Вернёшься к прологу. Главы, выбор канала и эпилог сбросятся. Город, гараж, кредиты и рекорды сохранятся.</p>
+    <div><button id="keepStory" autofocus>Отмена</button><button id="confirmStory">Начать заново　»</button></div>
+</dialog>
 <script>
     window.loadUnits=0;window.finishBoot=()=>{};
     window.progressBoot=function(label){
@@ -93,6 +100,14 @@ h1,p{margin:0}p{line-height:1.8;color:#cedaf6}
     },true);
 </script>
 <canvas id="scene"></canvas><canvas id="hud"></canvas>
+<section id="coldOpen" aria-label="Вступительная сцена" hidden>
+    <div id="slate"><span id="slateLabel"></span><b id="slateTitle"></b></div>
+    <div id="reader" hidden><span>ФИНИШ　/　02:17</span><strong>V–731</strong><small>ШТРАФ НАЗНАЧЕН</small></div>
+    <div id="caption"></div>
+    <button id="skipOpening">Пропустить »</button>
+    <button id="continueOpening" hidden>Продолжить　▶</button>
+    <div id="shutter"></div>
+</section>
 <header><div><button id="air"><small id="frequency">◖  ЭФИР　73.1</small><b id="district"></b></button></div>
 <div id="signal"><small id="waveLabel"></small><span id="waveStatus"></span></div><div id="actions"><button id="races">ГОНКИ</button><button id="dispatch">ГАРАЖ</button><button id="backView" aria-label="Смотреть назад">НАЗАД</button><button id="pause" aria-label="Пауза">II</button></div></header>
 <div id="zone"><div id="hint"><small>КОСНИТЕСЬ ЗДЕСЬ</small>↔ Поворот　↕ Высота</div></div>
@@ -167,5 +182,5 @@ h1,p{margin:0}p{line-height:1.8;color:#cedaf6}
 <script defer src="art/sunset.js"></script>
 <script defer src="art/river.js"></script>
 <script defer src="surfaces.js"></script><script defer src="skyline.js"></script><script defer src="materials.js"></script><script defer src="dynamics.js"></script><script defer src="flight.js"></script><script defer src="terminal.js"></script><script defer src="vehicle.js"></script><script defer src="lacquer.js"></script><script defer src="profiles.js"></script><script defer src="citizens.js"></script><script defer src="rescue.js"></script><script defer src="transit.js"></script><script defer src="streets.js"></script><script defer src="vents.js"></script><script defer src="downpour.js"></script><script defer src="drive-audio.js"></script><script defer src="effects.js"></script><script defer src="patrol.js"></script><script defer src="intercept.js"></script><script defer src="lesson.js"></script><script defer src="mobile.js"></script><script defer src="render.js"></script><script defer src="showroom.js"></script>
-<script defer src="championship.js"></script><script defer src="director.js"></script><script defer src="grid.js"></script><script defer src="echo.js"></script><script defer src="radio.js"></script><script defer src="intro.js"></script><script defer src="sound/bank.js" onerror="readySound()"></script>
+<script defer src="championship.js"></script><script defer src="director.js"></script><script defer src="grid.js"></script><script defer src="echo.js"></script><script defer src="radio.js"></script><script defer src="opening.js"></script><script defer src="intro.js"></script><script defer src="sound/bank.js" onerror="readySound()"></script>
 </html>

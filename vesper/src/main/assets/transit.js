@@ -206,7 +206,7 @@ function vehicles(){
             // Stacked sky lanes have distinct crossing altitudes.
             const horizon=lean()?170:quality===0?258:415;
             if(Math.abs(lane*100-axis)>horizon+18)continue;
-            for(let j=0;!run && j<8;j++){
+            for(let j=0;!run && !opening.active && j<8;j++){
                 sampleLane(laneSample,lane,along,j,base);
                 const {path,dir,kind,t,spacing,at:v,y}=laneSample;
                 const line=j+along*8,total=spacing===800?1:3;

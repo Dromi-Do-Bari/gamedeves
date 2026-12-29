@@ -204,7 +204,7 @@ function discardDepth(){
 }
 function renderCity(dt){
     forecast(dt);
-    const rush=run?0:clamp((groundSpeed()-49)/110+(motion.burst>0?.62:0)+motion.slide*.12,0,1);
+    const rush=run || opening.active?0:clamp((groundSpeed()-49)/110+(motion.burst>0?.62:0)+motion.slide*.12,0,1);
     const amount=resolveEdges.uniforms.rush;
     amount.value=damp(amount.value,rush,9,dt);
     packCity();exposeSun(dt);

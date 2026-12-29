@@ -2,11 +2,11 @@
 // countdown or continuous 3D rendering behind the start screen.
 let flightReady=false;
 function openTitle(){
-    if(run || cityPatrol.target || radio.home || lesson.active)return;
+    if(opening.active || run || cityPatrol.target || radio.home || lesson.active)return;
     release();paused=true;
     document.body.classList.add('paused');
     $('menu').hidden=true;$('title').hidden=false;
-    $('storyTag').textContent=career.chapter<4?(career.chapter?'ПРОДОЛЖИТЬ':'СЮЖЕТ')+'　0'+(career.chapter+1)+' / 04':
+    $('storyTag').textContent=career.chapter<4?(career.chapter || career.prologue?'ПРОДОЛЖИТЬ':'СЮЖЕТ')+'　0'+(career.chapter+1)+' / 04':
         career.relay?'ПОВТОРИТЬ ЭПИЛОГ':'ЭПИЛОГ';
     $('storyName').textContent=['Чужой номер','Два следа','На одной волне','Кому верить?','Белый шум'][career.chapter];
     mixDrive(true);
@@ -18,11 +18,12 @@ window.finishBoot=()=>{
     openTitle();
 };
 function launchMode(id){
-    if($('title').hidden || $('launchpad').hidden)return;
+    if($('title').hidden || $('launchpad').hidden || $('restartDialog').open)return;
     unlockDrive();
     $('title').hidden=true;
-    resumeFlight();
     stopSpeech();
+    if(id==='startStory' && !career.prologue && !career.chapter){opening.start();return}
+    resumeFlight();
     if(id==='school')startLesson();
     if(id==='titleRaces')openGrid();
     if(id==='startStory')radio.begin();
@@ -31,3 +32,14 @@ function launchMode(id){
 for(const id of ['startStory','play','school','titleRaces'])$(id).onclick=()=>launchMode(id);
 $('homeBtn').onclick=openTitle;
 $('station').onclick=()=>say('fm');
+const restartDialog=$('restartDialog');
+$('restartStory').onclick=()=>{
+    if(!$('title').hidden && !restartDialog.open)restartDialog.showModal();
+};
+$('keepStory').onclick=()=>restartDialog.close();
+$('confirmStory').onclick=()=>{
+    if(!restartDialog.open)return;
+    restartDialog.close();
+    radio.restart();
+    launchMode('startStory');
+};

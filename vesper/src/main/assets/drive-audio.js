@@ -91,19 +91,20 @@ function muteDrive(){
     driveAudio.master.gain.setTargetAtTime(0,driveAudio.ctx.currentTime,.012);
     driveAudio.next=0;
 }
-function playClip(key,level){
+function playClip(key,level,seek=0){
     if(!driveAudio || !broadcast || !enabled || document.hidden)return;
     const {ctx,master}=driveAudio,now=ctx.currentTime;
     const [offset,length]=broadcast.cuts[key];
+    if(seek>=length)return;
     const node=ctx.createBufferSource(),gain=ctx.createGain();
     gain.gain.value=level;node.buffer=broadcast.fx;node.connect(gain);gain.connect(master);
-    node.start(now,offset,length);
-    return {node,level:gain.gain,end:now+length};
+    node.start(now,offset+seek,length-seek);
+    return {node,level:gain.gain,end:now+length-seek};
 }
-function say(key){
+function say(key,seek=0){
     stopSpeech();
     if(!speechOn)return;
-    const voice=playClip(key,.94);
+    const voice=playClip(key,.94,seek);
     if(!voice)return;
     const a=driveAudio;
     a.voice=voice;
@@ -124,14 +125,14 @@ $('speech').onclick=()=>{
     speechOn=!speechOn;audioLabel();
     try{localStorage.vesperSpeech=speechOn?'on':'off'}catch(e){}
 };
-function mixDrive(force=false){
+function mixDrive(force=false,shot=null){
     const a=driveAudio;
     if(!a || !enabled || document.hidden)return;
     const now=a.ctx.currentTime;
     if(now<a.next && !force)return;
     a.next=now+.038;
-    const rush=!!(run || cityPatrol.target) && !paused;
-    const v=groundSpeed(),load=motion.thrust;
+    const rush=shot?shot.rush:!!(run || cityPatrol.target) && !paused;
+    const v=shot?shot.v:groundSpeed(),load=shot?shot.load:motion.thrust;
     if(a.rush){
         a.city.gain.setTargetAtTime(musicOn && !rush?(paused?.44:.32):0,now,.21);
         a.rush.gain.setTargetAtTime(musicOn && rush?.41:0,now,.21);
@@ -140,7 +141,7 @@ function mixDrive(force=false){
         a.fan.rate.setTargetAtTime(.65+v*.011+load*.13,now,.1);
     }
     a.master.gain.setTargetAtTime(.85,now,.035);
-    a.flight.setTargetAtTime(paused?0:1,now,.055);
+    a.flight.setTargetAtTime(paused && !shot?0:1,now,.055);
     function mix(channel,gain,hz){
         channel.gain.setTargetAtTime(gain,now,.08);channel.freq.setTargetAtTime(hz,now,.053);
     }
@@ -148,7 +149,7 @@ function mixDrive(force=false){
     mix(a.whine,.004+.00011*v,115+v*3.86+load*44);
     mix(a.wind,v*.00098,320+v*15);
     mix(a.slip,.14*motion.slide*clamp(Math.abs(motion.lateral)/20,0,1),700+v*33);
-    const danger=run?.active?clamp(1-run.gap/86,0,1):cityPatrol.target?clamp(1-cityPatrol.range/165,0,1):0;
+    const danger=shot?shot.danger:run?.active?clamp(1-run.gap/86,0,1):cityPatrol.target?clamp(1-cityPatrol.range/165,0,1):0;
     mix(a.siren,danger*.043,645+Math.sin(time*6.7)*162);
 }
 document.addEventListener('click',e=>{

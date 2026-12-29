@@ -27,6 +27,7 @@ with sync_playwright() as pw:
     assert js('career.chapter===0 && career.channel===0 && !lesson.active')
     tap('#pause')
     tap('#airMenu')
+    assert js('opening.active && vesperBack() && !$("transmission").hidden')
     assert js('vesperBack() && paused && !$("menu").hidden')
     tap('#resume')
     tap('#air')
