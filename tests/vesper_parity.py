@@ -1,7 +1,7 @@
-"""Optional deterministic framebuffer comparison with Vesper 0.17.0.
+"""Optional deterministic framebuffer comparison with Vesper 0.18.0.
 
 Run both builds on localhost. Check the same simulation and rain, identical
-3D framebuffer sizes and geometry, and visible changes in lighting.
+framebuffer sizes, lower submitted geometry and image fidelity.
 """
 import base64
 import os
@@ -9,6 +9,7 @@ from io import BytesIO
 
 from PIL import Image, ImageChops, ImageStat
 from playwright.sync_api import sync_playwright
+from vesper_start import enter
 
 
 SCENES = [
@@ -32,6 +33,7 @@ def capture(browser, url):
     page.add_init_script("""window.requestAnimationFrame=()=>0;
         localStorage.vesperLesson='skip';localStorage.vesperQuality='0'""")
     page.goto(url, timeout=90000)
+    enter(page)
     page.wait_for_function('loadedArt.size===5', polling=100, timeout=90000)
     page.evaluate("""()=>{
         reset();clearPatrol();prev=100;keys.KeyW=true;renderer.info.autoReset=false;
@@ -46,7 +48,7 @@ def capture(browser, url):
             frame(prev+1000/60);
             const state=[time,...pos.toArray(),cityPatrol.wave,cityPatrol.crew.length,
                 quality,scale,colorFrame.samples,colorFrame.viewport.z,colorFrame.viewport.w,
-                rainGeo.instanceCount];
+                typeof rainPopulation==="undefined"?rainGeo.instanceCount:rainPopulation];
             if(renderer.getContext().getError())throw Error('WebGL');
             return [state,renderer.info.render.triangles,renderer.domElement.toDataURL().split(',')[1]];
         };
@@ -75,7 +77,7 @@ def main():
         new_state, count, image = current[scene]
         assert state == new_state, scene
         assert image.size == old_image.size and new_state[8] == 0, scene
-        assert count == old_count, scene
+        assert count < old_count, scene
         diff = ImageChops.difference(old_image, image)
         avg = sum(ImageStat.Stat(diff).mean)/3
         # Fraction of pixels with >8 levels of error in any RGB channel.
@@ -84,7 +86,7 @@ def main():
         changed = sum(hist[9:])/sum(hist)
         print(scene, old_count, '->', count, 'RGB mean absolute error',
               round(avg, 5), 'changed pixels (%)', round(changed*100, 4))
-        assert .35 < avg < 24 and changed > .015, scene
+        assert avg < 1 and changed < .02, scene
         assert min(ImageStat.Stat(image).stddev) > 10, scene
 
 

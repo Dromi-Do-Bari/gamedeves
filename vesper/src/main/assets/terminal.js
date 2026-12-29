@@ -115,7 +115,12 @@ function approachTurn(){
     const remaining=Math.ceil(along/100)*100-along;
     return remaining/speed>.76 && remaining/speed<1.32;
 }
-let signalHeight=0,previousSignal='',previousInfo='';
+let signalHeight=0;
+// Preserve the instrument nodes and their layout as speed and range change.
+function instrument(id,value){
+    const node=$(id);
+    if(node.textContent!==value)node.textContent=value;
+}
 if(window.ResizeObserver)new ResizeObserver(entries=>{
     signalHeight=entries[0].target.offsetHeight;
 }).observe($('signal'));
@@ -159,13 +164,14 @@ function cockpit(w,h){
     const signal=$('signal');
     signal.classList.toggle('wanted',active);
     const nearby=c.nearest && c.range<175;
-    const status=active?'<small>ВОЛНА '+c.wave+' / 3　·　×'+c.crew.length+'</small>'+waves[c.wave-1].name.toUpperCase():
-        c.speeding>.1?'<small>СКАНЕР　150</small>СБРОСЬ ГАЗ':
-        c.rest?'<small>ОТБОЙ</small>'+Math.ceil(c.rest)+' с':
-        nearby?'<small>ПАТРУЛЬ　'+Math.round(c.range)+' м</small>ЛИМИТ　150':'<small>'+activeHull().name.toUpperCase()+'　'+activeHull().kg+' кг</small>'+career.credits+' кр.';
-    if(previousSignal!==status)signal.innerHTML=previousSignal=status;
-    const info='<small>ВЫСОТА '+Math.round(pos.y)+' М</small><strong>'+(speed<-.1?'R  ':'')+Math.round(groundSpeed()*3.6)+'</strong> км/ч';
-    if(previousInfo!==info)$('info').innerHTML=previousInfo=info;
+    const scanning=c.speeding>.1;
+    instrument('waveLabel',active?'ВОЛНА '+c.wave+' / 3　·　×'+c.crew.length:
+        scanning?'СКАНЕР　150':c.rest?'ОТБОЙ':nearby?'ПАТРУЛЬ　'+Math.round(c.range)+' м':
+        activeHull().name.toUpperCase()+'　'+activeHull().kg+' кг');
+    instrument('waveStatus',active?waves[c.wave-1].name.toUpperCase():
+        scanning?'СБРОСЬ ГАЗ':c.rest?Math.ceil(c.rest)+' с':nearby?'ЛИМИТ　150':career.credits+' кр.');
+    instrument('altimeter','ВЫСОТА '+Math.round(pos.y)+' М');
+    instrument('velocity',(speed<-.1?'R  ':'')+Math.round(groundSpeed()*3.6));
     $('drift').classList.toggle('ready',ready);
     const entry=approachTurn();
     $('drift').classList.toggle('entry',entry);

@@ -55,6 +55,32 @@ function deployBlock(c){
     c.nextBlock=c.duration+13;
     soundFX('alert');
 }
+// A pulse arms just this field. The sweep below still determines whether
+// the pilot really flew through it, skirted it or missed it entirely.
+function canInvert(b){
+    return b.distance>0 && b.distance<=100 && Math.abs(pos.y-b.at.y)<=6 &&
+        Math.abs((b.at.x-pos.x)*b.fz-(b.at.z-pos.z)*b.fx)<=9 &&
+        speed*(Math.sin(yaw)*b.fx-Math.cos(yaw)*b.fz)>0;
+}
+function invertCordon(){
+    const b=cityPatrol.barrier;
+    if(paused || !b || b.inverted || !canInvert(b))return;
+    b.inverted=true;lastHud=-1;
+    soundFX('echo');
+}
+$('pulse').onpointerdown=invertCordon;
+function showPulse(b){
+    const button=$('pulse');
+    if(button.hidden===!!b){
+        button.hidden=!b;
+        document.body.classList.toggle('blocked',!!b);
+        pedalBounds=null;
+    }
+    if(!b)return;
+    const state=b.inverted?'used':canInvert(b)?'ready':'';
+    if(state!==button.className)button.className=state;
+    instrument('pulseTip',b.inverted?'ОТКРЫТО':state?'ЖМИ!':b.distance>100?'СО 100 М':'В ЦЕНТР');
+}
 function crossBlock(c){
     const b=c.barrier;
     const dx=b.at.x-pos.x,dz=b.at.z-pos.z;
@@ -66,9 +92,14 @@ function crossBlock(c){
         const point=barrierProbe.lerpVectors(lastPose,pos,f);
         const offset=Math.abs((b.at.x-point.x)*b.fz-(b.at.z-point.z)*b.fx);
         if(offset<=9 && Math.abs(b.at.y-point.y)<=6){
-            speed*=.58;motion.lateral*=.58;motion.burst=0;
-            damage(19,point);
-            notify('ЭМИ  ·  Потеря тяги');
+            if(b.inverted){
+                b.success=true;motion.burst=1.5;c.dodged++;rechargeEcho(7);
+                soundFX('boost');notify('Импульс  ·  Рывок');
+            }else{
+                speed*=.58;motion.lateral*=.58;motion.burst=0;
+                damage(19,point);
+                notify('ЭМИ  ·  Потеря тяги');
+            }
         }else if(offset<32){
             c.dodged++;rechargeEcho(7);soundFX('escape');notify('Обход кордона  ·  +35 при отрыве');
         }
@@ -102,11 +133,11 @@ for(const s of [-1,1]){
 }
 cordon.add(emitters);
 const curtain=new T.Mesh(new T.PlaneGeometry(18,12),new T.ShaderMaterial({
-    uniforms:{clock:wetUniforms.clock},side:T.DoubleSide,transparent:true,forceSinglePass:true,
+    uniforms:{clock:wetUniforms.clock,inverted:{value:false}},side:T.DoubleSide,transparent:true,forceSinglePass:true,
     depthWrite:false,blending:T.AdditiveBlending,
     vertexShader:`varying vec2 v;
         void main(){v=uv;gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.);}`,
-    fragmentShader:`varying vec2 v;uniform float clock;
+    fragmentShader:`varying vec2 v;uniform float clock;uniform bool inverted;
         void main(){
             vec2 p=v-.5;
             float edge=step(.462,abs(p.y));
@@ -117,14 +148,16 @@ const curtain=new T.Mesh(new T.PlaneGeometry(18,12),new T.ShaderMaterial({
             vec3 c=vec3(1.,.23,.035)*(.21+.08*pulse+.19*scan);
             c+=vec3(1.,.64,.18)*edge*(.23+.82*band);
             c+=vec3(1.,.93,.48)*arrow*(.8+.2*pulse);
+            if(inverted)c=vec3(.06,.98,.91)*(.12+edge+arrow+scan*.2);
             gl_FragColor=vec4(c,1.);
         }`
 }));
 cordon.add(curtain);
 function drawCordon(c){
     const b=c.barrier;
-    cordon.visible=!!b;
+    showPulse(b);cordon.visible=!!b;
     if(!b)return;
+    curtain.material.uniforms.inverted.value=!!b.inverted;
     cordon.position.copy(b.at);cordon.rotation.y=-b.heading;
 }
 function markCordon(c,w,h){
@@ -138,7 +171,7 @@ function markCordon(c,w,h){
     g.fillStyle='#061320ef';g.fillRect(w/2-106,y-16,212,25);
     g.font='900 12px system-ui';g.textAlign='center';
     g.fillStyle=pass?'#70ffdc':'#ffd584';
-    const tip=pass?'ВЫСОТА ОК':dir+' '+Math.ceil(7-Math.abs(dy))+' м';
+    const tip=b.inverted?'ПРОХОД':pass?'ВЫСОТА ОК':dir+' '+Math.ceil(7-Math.abs(dy))+' м';
     g.fillText('ЭМИ　'+Math.ceil(b.distance)+' м　/　'+tip,w*.5,y+1);
     g.restore();
 }

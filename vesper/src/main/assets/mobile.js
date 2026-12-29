@@ -1,9 +1,7 @@
 // A single geometry pass feeds the edge filter for all four pixel densities.
 // Keep the facade atlas, reflected horizon, low fog and sunset lighting.
 
-const streetShader=new T.ShaderMaterial({
-    uniforms:wetUniforms,
-    vertexShader:climateGLSL+facingBoxGLSL+`
+const blockVertex=climateGLSL+facingBoxGLSL+`
         attribute vec4 spec;
         flat varying vec4 paint;
         flat varying vec3 normal0,size0;
@@ -21,8 +19,10 @@ const streetShader=new T.ShaderMaterial({
             // All curtain glass within a single box belongs to the same block.
             pattern=fract(dot(floor(instanceMatrix[3].xz*.01),vec2(.71,.34)));
             gl_Position=projectionMatrix*viewMatrix*vec4(world,1.);
-        }`,
-    fragmentShader:climateGLSL+lightingGLSL+skylineGLSL+`
+        }`;
+// Water and the low road decks use the ray traversal shader. Keep its samplers,
+// slab tests and temporary registers out of every tower fragment.
+const blockFragment=climateGLSL+lightingGLSL+skylineGLSL+`
         uniform sampler2D towers,arcade,neon,grit;
         flat varying vec4 paint;
         flat varying vec3 normal0,size0;
@@ -30,6 +30,7 @@ const streetShader=new T.ShaderMaterial({
         varying vec2 face;
         flat varying float sun,pattern;
         uniform float clock;
+        #ifdef DECK
         // Walk only the first three blocks of the reflected ray. The occupancy
         // map and atlas are the same ones used for the visible skyline.
         vec3 wetSky(vec3 eye,vec3 r,vec3 sky){
@@ -61,6 +62,7 @@ const streetShader=new T.ShaderMaterial({
             }
             return sky;
         }
+        #endif
         void main(){
             vec3 view=world-cameraPosition;
             float d=length(view);
@@ -68,6 +70,7 @@ const streetShader=new T.ShaderMaterial({
             vec3 c=paint.rgb;
             float side=abs(normal0.y),style=paint.a;
             vec3 light=vec3(.53,.225,.064)*sun;
+            #ifndef DECK
             if(style>3.5){
                 float id=floor(style-3.5);
                 vec2 uv=clamp(face/vec2(30.,15.)+.5,.005,.995);
@@ -76,7 +79,9 @@ const streetShader=new T.ShaderMaterial({
                 vec2 uv=vec2(fract(face.x/16.7),clamp(face.y/4.56+.5,.01,.99));
                 uv.y=(uv.y+mod(floor(face.x/16.7)+2.,4.))*.25;
                 c=texture2D(arcade,uv).rgb*.95;
-            }else if(style>1.5 || (world.y<5.1 && normal0.y>.5)){
+            }else
+            #else
+            if(style>1.5 || normal0.y>.5){
                 bool road=style<1.5;
                 vec2 p=world.xz;
                 float rough=texture2D(grit,p*.0016).r;
@@ -109,7 +114,10 @@ const streetShader=new T.ShaderMaterial({
                     float across=size0.x>size0.z?world.z:world.x;
                     c+=vec3(.42,.28,.09)*step(abs(mod(across+50.,100.)-50.),.12)*step(.45,fract((world.x+world.z)*.18));
                 }
-            }else if(style<.5 && side<.5){
+            }else
+            #endif
+            #ifndef DECK
+            if(style<.5 && side<.5){
                 float id=step(.49,pattern);
                 vec2 tc=vec2(face.x/18.+pattern,world.y/18.25);
                 vec2 uv=fract(tc);
@@ -131,7 +139,9 @@ const streetShader=new T.ShaderMaterial({
                 float neon=1.-smoothstep(0.,5.,size0.y*.5-face.y);
                 pane+=neon*neon*paint.rgb*(.18+.28*rainfall);
                 c=mix(paint.rgb*.15,pane,smoothstep(.04,.94,edge));
-            }else if(style>.5 && max(max(c.x,c.y),c.z)>.65){
+            }else
+            #endif
+            if(style>.5 && max(max(c.x,c.y),c.z)>.65){
                 c=c*1.1+.125;
             }else{
                 vec2 uv=side>.5?world.xz:face;
@@ -152,7 +162,12 @@ const streetShader=new T.ShaderMaterial({
             c=mix(c,haze,fog);
             c*=vec3(1.02,1.,1.025);
             gl_FragColor=vec4(c*c,1.);
-        }`
+        }`;
+const streetShader=new T.ShaderMaterial({
+    uniforms:wetUniforms,vertexShader:blockVertex,fragmentShader:blockFragment
+});
+const roadShader=new T.ShaderMaterial({
+    uniforms:wetUniforms,vertexShader:blockVertex,fragmentShader:blockFragment,defines:{DECK:1}
 });
 const skyShader=new T.ShaderMaterial({
     side:T.BackSide,depthWrite:false,uniforms:wetUniforms,
@@ -185,6 +200,12 @@ const skyShader=new T.ShaderMaterial({
         }`
 });
 const towers=new T.InstancedMesh(geo,streetShader,20000);
-towers.frustumCulled=false;
+// Six deck pieces per block at most, plus the single plane below the city.
+const roadGeometry=new T.BufferGeometry();
+roadGeometry.setIndex(geo.index);
+for(const key of ['position','normal'])roadGeometry.setAttribute(key,geo.attributes[key]);
+roadGeometry.setAttribute('spec',new T.InstancedBufferAttribute(new Float32Array((225*6+1)*4),4));
+const decks=new T.InstancedMesh(roadGeometry,roadShader,225*6+1);
+towers.frustumCulled=decks.frustumCulled=false;
 const sky=new T.Mesh(new T.SphereGeometry(1300,20,12),skyShader);
-sky.renderOrder=10;scene.add(towers,sky);
+sky.renderOrder=10;scene.add(towers,decks,sky);

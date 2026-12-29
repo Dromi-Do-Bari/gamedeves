@@ -40,9 +40,61 @@ h1,p{margin:0}p{line-height:1.8;color:#cedaf6}
 </style>
 <link rel="stylesheet" href="terminal.css">
 <link rel="stylesheet" href="pulse.css"><link rel="stylesheet" href="radio.css">
+<link rel="stylesheet" href="intro.css">
+<main id="title">
+    <img id="cover" src="title.webp" alt="">
+    <nav>
+        <button id="station" aria-label="Слушать позывной станции"><i></i><i></i><i></i><i></i>ЭФИР　/　73.1 FM</button>
+        <svg id="brand" role="img" aria-label="Vesper" viewBox="0 0 408 80">
+            <defs>
+                <path id="barE" d="M0 0H63L57 16H20V30H55V45H20V60H61L56 76H0Z"/>
+            </defs>
+            <g fill="#fff5de">
+                <path d="M0 0H21L32 51 49 0H71L43 76H21Z"/>
+                <use href="#barE" x="73"/>
+                <path d="M149 0H206L200 16H160V29H194L204 39V65L193 76H137L143 60H183V46H150L139 35V10Z"/>
+                <path fill-rule="evenodd" d="M211 0H264L276 12V39L264 51H232V76H211ZM232 16V35H254V16Z"/>
+                <use href="#barE" x="281"/>
+                <path fill-rule="evenodd" d="M347 0H396L407 11V36L396 47H392L408 76H384L369 47H368V76H347ZM368 16V32H387V16Z"/>
+            </g>
+            <path d="M-9 58H53L-10 61ZM256 51H351L255 54ZM140 16H100L139 13Z" fill="#6ffff6"/>
+        </svg>
+        <div id="loading" role="status"><span id="loadText">Подключаем эфир</span>
+            <progress id="loadProgress" max="9" value="0"></progress>
+            <strong>Веди пальцем вверх и вниз в левой части экрана, чтобы менять высоту.</strong>
+        </div>
+        <div id="launchpad" hidden>
+            <button id="startStory"><span><small id="storyTag">СЮЖЕТ　01</small><span id="storyName">Чужой номер</span></span><em>»</em></button>
+            <button id="play">Свободный полёт<em>›</em></button>
+            <button id="school">Обучение</button><button id="titleRaces">Гонки</button>
+        </div>
+    </nav>
+    <button id="titleSound" aria-label="Звук" aria-pressed="true" hidden>
+        <svg viewBox="0 0 24 24"><path fill="currentColor" d="M2 9H6L12 4V20L6 15H2Z"/><path fill="none" stroke="currentColor" stroke-width="2" d="M15 8Q19 12 15 16M18 5Q25 12 18 19"/></svg>
+        <span id="titleSoundText">Звук</span>
+    </button>
+    <div id="titleBar"><span>НОЧНАЯ СМЕНА</span>V 0.19.0</div>
+</main>
+<script>
+    window.loadUnits=0;window.finishBoot=()=>{};
+    window.progressBoot=function(label){
+        document.getElementById('loadText').textContent=label;
+        document.getElementById('loadProgress').value=++loadUnits;
+    };
+    window.bootFail=function(){
+        if(document.getElementById('loading').hidden)return;
+        const title=document.getElementById('title');
+        title.classList.add('failed');
+        document.getElementById('loadText').textContent='Не удалось запустить город';
+        document.querySelector('#loading strong').textContent='Нужен WebGL 2. Обнови Android System WebView и перезапусти игру.';
+    };
+    window.addEventListener('error',event=>{
+        if(event.error || (event.target.tagName==='SCRIPT' && !event.target.hasAttribute('onerror')))bootFail();
+    },true);
+</script>
 <canvas id="scene"></canvas><canvas id="hud"></canvas>
 <header><div><button id="air"><small id="frequency">◖  ЭФИР　73.1</small><b id="district"></b></button></div>
-<div id="signal"></div><div id="actions"><button id="races">ГОНКИ</button><button id="dispatch">ГАРАЖ</button><button id="backView" aria-label="Смотреть назад">НАЗАД</button><button id="pause" aria-label="Пауза">II</button></div></header>
+<div id="signal"><small id="waveLabel"></small><span id="waveStatus"></span></div><div id="actions"><button id="races">ГОНКИ</button><button id="dispatch">ГАРАЖ</button><button id="backView" aria-label="Смотреть назад">НАЗАД</button><button id="pause" aria-label="Пауза">II</button></div></header>
 <div id="zone"><div id="hint"><small>КОСНИТЕСЬ ЗДЕСЬ</small>↔ Поворот　↕ Высота</div></div>
 <div id="wheel" hidden>
 <svg viewBox="0 0 160 160" fill="none" stroke-linecap="round">
@@ -54,10 +106,11 @@ h1,p{margin:0}p{line-height:1.8;color:#cedaf6}
 <path d="M80 14V25" stroke="#ff658d" stroke-width="6"/></g>
 <circle id="knob" cx="80" cy="80" r="10" fill="#0c253e" stroke="white" stroke-width="4"/>
 </svg></div>
-<footer><div id="info"></div><div id="pedals">
+<footer><div id="info"><small id="altimeter"></small><strong id="velocity"></strong> км/ч</div><div id="pedals">
 <button id="brake">ТОРМОЗ<span id="brakeLabel">ЗАДНИЙ ХОД</span></button><button id="gas">ГАЗ</button></div></footer>
 <button id="drift"><span>ЗАНОС</span><small id="driftTip">Удерживай в повороте</small></button>
 <button id="echoBtn" hidden>ЭХО<small id="echoState">ГОТОВО</small></button>
+<button id="pulse" hidden>ИМПУЛЬС<small id="pulseTip"></small></button>
 <button id="nitro" hidden>НИТРО<span id="fuel"></span></button>
 <button id="skip" hidden>ПРОПУСТИТЬ »</button>
 <section id="championship" hidden>
@@ -77,14 +130,14 @@ h1,p{margin:0}p{line-height:1.8;color:#cedaf6}
         <div id="callSign">МИРА <span>FM　73.1</span></div>
     </div>
     <article>
-        <div id="band"><span id="onAir"></span><button id="dismiss">В город　×</button></div>
+        <div id="band"><span id="onAir"></span><button id="replayLine" aria-label="Повторить реплику">↻ Слушать</button><button id="dismiss">В город　×</button></div>
         <div><small id="fileNumber"></small><h2 id="radioTitle"></h2></div>
         <p id="radioText"></p>
         <div id="objective"></div>
         <div id="answers"><button id="respond"></button><button id="alternative" hidden></button></div>
     </article>
 </section>
-<div id="lesson" role="status"><div id="lessonName"></div><strong id="lessonAction"></strong><span id="lessonText"></span><div id="lessonFill"></div></div>
+<div id="lesson" role="status"><img id="coach" alt="" src="mira.webp"><div id="lessonName"></div><strong id="lessonAction"></strong><span id="lessonText"></span><div id="lessonFill"></div></div>
 <button id="skipLesson">Пропустить</button>
 <div id="notice" role="status" hidden></div>
 <div id="terminal" hidden>
@@ -105,14 +158,14 @@ h1,p{margin:0}p{line-height:1.8;color:#cedaf6}
 <p id="chaseStats" hidden></p>
 <p id="raceGuide">Руль двигает по полосам и меняет высоту. Сбрось скорость перед виражом.<br>Лети за соперником для зарядки. Нитро сбивает захват патруля.<br>Сдвинь палец с газа на нитро или нажми вторым пальцем.</p>
 <p id="guidance">В повороте сдвинь палец с газа на «Занос». После 12 м отпусти для рывка.<br>Выше 150 км/ч включается сканер. Оторвись на 155 м или спрячься на 3,1 с.<br>Коснись скорой с зелёным плюсом, чтобы вернуть до 35 HP.</p>
-<div><button id="view">Камера</button> <button id="quality">Графика</button> <button id="weather">Погода</button> <button id="sound">Звук</button> <button id="street">Улицы</button> <button id="photoMenu">Фотостудия</button></div>
-<div><button id="resume">Продолжить</button> <button id="airMenu">Эфир</button><button id="retryFlight">Заново</button><button id="quitFlight">В город</button><button id="raceMenu">Гонки</button><button id="restart">Заново</button><button id="leaveRace">В город</button><button id="desk">Гараж</button> <button id="training">Обучение</button><button id="challenge">Перехват</button><button id="next">Новый город</button></div></div>
-<script>if (!document.createElement('canvas').getContext('webgl2')) {document.body.innerHTML="<p style=padding:10%>Для полёта нужен WebGL 2. Обновите Android System WebView и перезапустите игру.</p>";}</script><script src="three.min.js"></script><script src="world.js"></script><script src="weather.js"></script>
-<script src="art/arcade.js"></script>
-<script src="art/towers.js"></script>
-<script src="art/neon.js"></script>
-<script src="art/sunset.js"></script>
-<script src="art/river.js"></script>
-<script src="surfaces.js"></script><script src="skyline.js"></script><script src="materials.js"></script><script src="dynamics.js"></script><script src="flight.js"></script><script src="terminal.js"></script><script src="vehicle.js"></script><script src="lacquer.js"></script><script src="profiles.js"></script><script src="citizens.js"></script><script src="rescue.js"></script><script src="transit.js"></script><script src="streets.js"></script><script src="vents.js"></script><script src="downpour.js"></script><script src="drive-audio.js"></script><script src="effects.js"></script><script src="patrol.js"></script><script src="intercept.js"></script><script src="lesson.js"></script><script src="mobile.js"></script><script src="render.js"></script><script src="showroom.js"></script>
-<script src="championship.js"></script><script src="director.js"></script><script src="grid.js"></script><script src="echo.js"></script><script src="radio.js"></script>
+<div><button id="view">Камера</button> <button id="quality">Графика</button> <button id="weather">Погода</button> <button id="sound">Звук</button> <button id="music">Музыка</button> <button id="speech">Мира</button> <button id="street">Улицы</button> <button id="photoMenu">Фотостудия</button></div>
+<div><button id="resume">Продолжить</button> <button id="homeBtn">Главное меню</button> <button id="airMenu">Эфир</button><button id="retryFlight">Заново</button><button id="quitFlight">В город</button><button id="raceMenu">Гонки</button><button id="restart">Заново</button><button id="leaveRace">В город</button><button id="desk">Гараж</button> <button id="training">Обучение</button><button id="challenge">Перехват</button><button id="next">Новый город</button></div></div>
+<script defer src="three.min.js"></script><script defer src="world.js"></script><script defer src="weather.js"></script>
+<script defer src="art/arcade.js"></script>
+<script defer src="art/towers.js"></script>
+<script defer src="art/neon.js"></script>
+<script defer src="art/sunset.js"></script>
+<script defer src="art/river.js"></script>
+<script defer src="surfaces.js"></script><script defer src="skyline.js"></script><script defer src="materials.js"></script><script defer src="dynamics.js"></script><script defer src="flight.js"></script><script defer src="terminal.js"></script><script defer src="vehicle.js"></script><script defer src="lacquer.js"></script><script defer src="profiles.js"></script><script defer src="citizens.js"></script><script defer src="rescue.js"></script><script defer src="transit.js"></script><script defer src="streets.js"></script><script defer src="vents.js"></script><script defer src="downpour.js"></script><script defer src="drive-audio.js"></script><script defer src="effects.js"></script><script defer src="patrol.js"></script><script defer src="intercept.js"></script><script defer src="lesson.js"></script><script defer src="mobile.js"></script><script defer src="render.js"></script><script defer src="showroom.js"></script>
+<script defer src="championship.js"></script><script defer src="director.js"></script><script defer src="grid.js"></script><script defer src="echo.js"></script><script defer src="radio.js"></script><script defer src="intro.js"></script><script defer src="sound/bank.js" onerror="readySound()"></script>
 </html>

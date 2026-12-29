@@ -1,6 +1,7 @@
 """Two-thumb controls and migration from the last championship release."""
 import os
 from playwright.sync_api import sync_playwright
+from vesper_start import enter
 
 
 with sync_playwright() as pw:
@@ -18,6 +19,7 @@ with sync_playwright() as pw:
         });
     """)
     page.goto(os.getenv('VESPER_URL', 'http://127.0.0.1:8765/'), timeout=90000)
+    enter(page)
     assert page.evaluate("""!paused && terminal.hidden && !run && $('championship').hidden && $('skip').hidden
         && typeof beginRace==='function' && career.bests['731-1']===36
         && pos.x===100 && yaw===1 && career.credits===140 && career.brakes===1""")
@@ -29,6 +31,7 @@ with sync_playwright() as pw:
     assert page.evaluate('career.motor===1 && career.credits===20')
     page.tap('#close')
     page.reload(timeout=120000)
+    enter(page)
     assert page.evaluate("""career.body===2 && career.motor===1 && career.brakes===1 && career.credits===20
         && pos.x===100 && JSON.parse(localStorage.vesper2).career.bests['731-1']===36""")
     page.tap('#dispatch')

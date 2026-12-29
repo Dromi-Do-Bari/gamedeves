@@ -1,6 +1,7 @@
 """Ambulance pickup and high-speed interceptions, independent of render distance."""
 import os
 from playwright.sync_api import sync_playwright
+from vesper_start import enter
 
 
 def main():
@@ -16,6 +17,7 @@ def main():
             window.check=(ok,what)=>{if(!ok)throw Error(what)};
         """)
         page.goto(os.getenv('VESPER_URL', 'http://127.0.0.1:8765/'), timeout=90000)
+        enter(page)
         results = page.evaluate("""()=>{
             const c=cityPatrol;
             const onRoute=(along,offset=0)=>{

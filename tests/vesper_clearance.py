@@ -1,6 +1,7 @@
 """Close passes, pursuit waves and automatic graphics scaling in the shipped engine."""
 import os
 from playwright.sync_api import sync_playwright
+from vesper_start import enter
 
 
 def main():
@@ -16,6 +17,7 @@ def main():
             window.check=(ok,what)=>{if(!ok)throw Error(what)};
         """)
         page.goto(os.getenv('VESPER_URL', 'http://127.0.0.1:8765/'), timeout=90000)
+        enter(page)
         results = page.evaluate("""()=>{
             const b=block(0,-1),v=new T.Vector3(),p=new T.Vector3();
             const checkClear=(angle,why)=>{

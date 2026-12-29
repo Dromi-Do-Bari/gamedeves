@@ -1,7 +1,7 @@
 // Embedded data URLs keep texture uploads same-origin in the offline WebView.
 const artwork={},loadedArt=new Set();
 function cityMap(key,url){
-    const map=new T.TextureLoader().load(url,()=>loadedArt.add(key));
+    const map=new T.TextureLoader().load(url,()=>{loadedArt.add(key);progressBoot('Загружаем город　'+loadedArt.size+' / 5');finishBoot()},undefined,bootFail);
     map.wrapS=T.RepeatWrapping;
     map.anisotropy=Math.min(2,renderer.capabilities.getMaxAnisotropy());
     artwork[key]={value:map};

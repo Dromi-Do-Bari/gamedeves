@@ -50,7 +50,7 @@ function slideControl(dt,brake){
     else motion.burst=Math.max(0,motion.burst-dt);
 }
 function drive(dt){
-    const brake=!lesson.active && (pedals.has('brake') || keys.KeyS);
+    const brake=(!lesson.active || lesson.stage===-1) && (pedals.has('brake') || keys.KeyS);
     slideControl(dt,brake);
     const boost=motion.burst>0;
     const gas=pedals.has('gas') || keys.KeyW || motion.held || boost;
@@ -95,7 +95,7 @@ function damage(impact,point){
 function pilot(dt){
     if(!dt)return;
     const steer=lesson.active && lesson.stage!==3?0:clamp(turn+!!keys.KeyD-!!keys.KeyA,-1,1);
-    const climb=lesson.active?0:clamp(lift+!!keys.KeyE-!!keys.KeyQ,-1,1);
+    const climb=lesson.active && lesson.stage!==-2?0:clamp(lift+!!keys.KeyE-!!keys.KeyQ,-1,1);
     const oldSpeed=speed;
     motion.hit*=Math.exp(-8*dt);
     motion.contact=Math.max(0,motion.contact-dt);
@@ -158,7 +158,7 @@ function resolveBuildings(p,v,angle,player=true){
         for(let k=0;k<hullSections.length;k++){
             const part=hullSections[k],radius=part[1]+extra;
             let x=p.x+sn*part[0],z=p.z-cs*part[0];
-            const walls=solidsAt(x,z);
+            const walls=solidsAt(x,z,p.y,radius,part[2]);
             for(let i=0;i<walls.length;i++){
                 const w=walls[i],h=p.y-w.y;
                 const depthY=part[2]+w.ry-Math.abs(h);

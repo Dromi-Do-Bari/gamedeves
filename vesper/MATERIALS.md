@@ -22,3 +22,9 @@ The shopfronts, architectural surfaces and billboard illustrations are original 
 ## FM 73.1 · 0.18.0
 
 The portrait of Mira in `src/main/assets/mira.webp` is an original illustration generated for Vesper with OpenAI image generation. The game places the portrait beside live dialogue and controls. The portrait works offline.
+
+## Night shift · 0.19.0
+
+The title artwork in `src/main/assets/title.webp` is an original illustration of Mira and the flying car created for Vesper using OpenAI image generation. The game draws the wordmark, loading progress and controls separately.
+
+The original Russian voice lines, instrumental score, ambience and effects were generated for this game using Sound. The edited takes are packed into two local Vorbis streams in `src/main/assets/sound/bank.js`. The two music sections loop in sync. Web Audio mixes the clips with procedural engine, wind, siren and event sounds. Playback requires neither network nor microphone access.

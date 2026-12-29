@@ -1,6 +1,6 @@
 """Third-wave timing and parity check at full Auto resolution.
 
-Set VESPER_BASELINE_URL to the 0.17.0 server for a paired comparison. Each
+Set VESPER_BASELINE_URL to the 0.18.0 server for a paired comparison. Each
 sample includes a blocking pixel read, so this measures rendering cost, not
 device FPS. Timing is informational. State and workload assertions are strict.
 """
@@ -9,6 +9,7 @@ import os
 from statistics import median
 
 from playwright.sync_api import sync_playwright
+from vesper_start import enter
 
 
 def prepare(browser, url, errors):
@@ -18,6 +19,7 @@ def prepare(browser, url, errors):
     page.add_init_script("""window.requestAnimationFrame=()=>0;
         localStorage.vesperLesson='skip';localStorage.vesperQuality='0'""")
     page.goto(url, timeout=90000)
+    enter(page)
     page.wait_for_function('loadedArt.size===5', polling=100, timeout=90000)
     warm = page.evaluate("""()=>{
         reset();clearPatrol();prev=100;keys.KeyW=true;weather=2;forecast(0,true);
@@ -37,10 +39,10 @@ def prepare(browser, url, errors):
             const elapsed=performance.now()-start;
             if(gl.getError()!==0)throw Error('WebGL');
             const {triangles,calls}=renderer.info.render;
-            return {elapsed,submitted,triangles,calls,programs:renderer.info.programs.length,
+            return {elapsed,submitted,triangles,calls,ribbons:rainGeo.instanceCount,programs:renderer.info.programs.length,
                 state:[time,...pos.toArray(),speed,career.hp,cityPatrol.wave,cityPatrol.crew.length,
                        !!cityPatrol.barrier,quality,scale,colorFrame.viewport.z,colorFrame.viewport.w,
-                       rainGeo.instanceCount,...townsfolk.map(m=>m.count)]};
+                       typeof rainPopulation==="undefined"?rainGeo.instanceCount:rainPopulation,...townsfolk.map(m=>m.count)]};
         };
         const progression=[];
         for(const count of [2,38,19,44]){
@@ -91,10 +93,12 @@ def main():
                   round(median(times), 2), round(times[math.ceil(.95*len(times))-1], 2),
                   'submit median, P95', round(median(submits), 2), round(submits[math.ceil(.95*len(rows))-1], 2),
                   'median triangles, calls', median(r['triangles'] for r in rows),
-                  median(r['calls'] for r in rows))
+                  median(r['calls'] for r in rows), 'rain ribbons', median(r['ribbons'] for r in rows))
         if 'baseline' in logs:
             for a, b in zip(logs['baseline'], logs['current']):
-                assert b['triangles'] <= a['triangles'] and b['calls'] <= a['calls']
+                # One specialized batch isolates wet roads from the facade shader.
+                assert b['triangles'] < a['triangles'] and b['calls'] <= a['calls']+1
+                assert 0 < b['ribbons'] < a['ribbons']*.4
         assert not errors, errors[:2]
         browser.close()
 

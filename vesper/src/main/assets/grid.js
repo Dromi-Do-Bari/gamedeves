@@ -29,7 +29,7 @@ function openGrid(){
         button.onclick=()=>chooseRoute(index);
         container.appendChild(button);
     }
-    chooseRoute(career.selected);
+    chooseRoute(career.selected);mixDrive(true);
 }
 function closeGrid(){
     $('championship').hidden=true;

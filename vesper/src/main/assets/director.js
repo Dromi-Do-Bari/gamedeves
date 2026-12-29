@@ -6,7 +6,7 @@ const racers=[[2.45,.54,.15],[2.3,.12,.92],[.15,1.75,1.24],[.14,.18,.25],[.14,.1
     const shader=craft.material;
     const material=new T.ShaderMaterial({
         uniforms:{...wetUniforms,livery:{value:new T.Vector3(...rgb)},power:{value:.76},braking:{value:0}},
-        vertexShader:shader.vertexShader,fragmentShader:shader.fragmentShader,side:T.DoubleSide
+        vertexShader:shader.vertexShader,fragmentShader:shader.fragmentShader,side:T.FrontSide
     });
     const car=new T.Mesh(hulls[i<3?i:1],material);
     car.scale.copy(craft.scale);eventScene.add(car);return car;
@@ -114,7 +114,8 @@ function directRace(dt){
         car.visible=bot?Math.abs(at-d)<275:intro||r.active;
         if(!car.visible)continue;
         const body=i<3?i:1;
-        car.geometry=Math.abs(at-d)>56?distantCruisers[body]:hulls[body];
+        const distance=Math.abs(at-d);
+        car.geometry=(distance>56?distantCruisers:!intro && !ending && distance>28?midCruisers:hulls)[body];
         const side=bot?bot.side:clamp(a,-2.85,2.85)+(i===3?-1:1)*(closing?4.05:4.7);
         const up=bot?bot.up:closing?h+.28:h+1.24+Math.sin(time+i)*.3;
         const p=t.sample(at,side,up+.11*Math.cos(time*3+i),car.position);

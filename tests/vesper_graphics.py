@@ -1,6 +1,7 @@
 """Render passes, mobile frame budget and touch-controlled body inspection."""
 import os
 from playwright.sync_api import sync_playwright
+from vesper_start import enter
 
 
 def main():
@@ -14,6 +15,7 @@ def main():
         page.add_init_script("""window.requestAnimationFrame=()=>0;
             localStorage.vesperLesson='skip';localStorage.vesperQuality='0'""")
         page.goto(os.getenv('VESPER_URL', 'http://127.0.0.1:8765/'), timeout=90000)
+        enter(page)
         page.wait_for_function('loadedArt.size===5', polling=100, timeout=90000)
         page.evaluate("""()=>{
             window.check=(ok,what)=>{if(!ok)throw Error(what)};
@@ -85,6 +87,17 @@ def main():
             let rendered=0;
             for(let i=0;i<120;i++)if(canPresent(100+i*1000/120,flightGL))rendered++;
             check(rendered===60,'high-refresh pacing');
+            for(const hz of [90,120,144]){
+                resetPacing();resetBudget();scale=1;applyViewport();
+                let count=0;
+                for(let i=0;i<2*hz;i++){
+                    if(canPresent(100+i*1000/hz,flightGL)){
+                        count++;adaptQuality(scheduledInterval);
+                    }
+                }
+                check(count===120 && scale===1,'refresh cadence '+hz);
+            }
+            resetPacing();
             const pending={};fences[fenceIndex]=pending;
             const mock={TIMEOUT_EXPIRED:1,clientWaitSync:(sync,flags,timeout)=>{
                 check(sync===pending && !flags && !timeout,'non-blocking fence');

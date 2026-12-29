@@ -2,7 +2,7 @@ const hud=$('hud'), g=hud.getContext('2d');
 const clamp=(v,l,h)=>Math.max(l,Math.min(h,v));
 const keys={}, pos=new T.Vector3();
 let run=null;
-let yaw=0,speed=0,turn=0,paused=false,cell='',time=0,prev=0;
+let yaw=0,speed=0,turn=0,paused=true,cell='',time=0,prev=0;
 let pitch=-.105,lookId,lookY;
 window.addEventListener('pointerdown',e=>{
     if(run || paused || lesson.active || e.target.closest('button,#zone'))return;
@@ -16,7 +16,7 @@ window.addEventListener('pointermove',e=>{
 });
 window.addEventListener('pointerup',e=>{if(lookId===e.pointerId)lookId=null});
 let reverseDelay=0,lookBack=false,lastHud=-1,width,height,stickId;
-const career={chapter:0,channel:0,passes:0,selected:0,wins:0,finishes:0,bests:{},medals:{},hp:100,credits:0,motor:0,brakes:0,vertical:0,body:1,escapes:0,longest:0,slides:0,bestSlide:0};
+const career={chapter:0,relay:0,channel:0,passes:0,selected:0,wins:0,finishes:0,bests:{},medals:{},hp:100,credits:0,motor:0,brakes:0,vertical:0,body:1,escapes:0,longest:0,slides:0,bestSlide:0};
 function reset(){
     pos.set(0,83,0);
     pitch=-.105;yaw=0;cell='';
@@ -56,6 +56,8 @@ function release(){
     for(const k in keys)keys[k]=false;
 }
 window.suspendFlight=()=>{
+    if(!$('title').hidden){window.muteDrive?.();return}
+    $('homeBtn').disabled=!!cityPatrol.target;
     closePhoto();leaveObservation();
     radio.suspend();
     $('championship').hidden=true;
@@ -93,9 +95,13 @@ $('next').onclick=()=>{
     if(cityPatrol.target || !confirm('Создать другой город? Позиция сбросится. Кредиты и улучшения останутся.'))return;
     clearPatrol();seed=Math.floor(Math.random()*999999);reset();followSnap=true;save();$('resume').click();
 };
-window.onblur=release;
+window.onblur=()=>{
+    if($('title').hidden)release();
+    window.muteDrive?.();
+};
 // Android Back exits only when a second press is made on the pause menu.
 window.vesperBack=()=>{
+    if(!$('title').hidden)return false;
     if(!$('transmission').hidden){radio.dismiss();return true}
     if(!$('championship').hidden){closeGrid();return true}
     if(!paused && cinemaActive()){skipScene();return true}
@@ -109,6 +115,11 @@ window.vesperBack=()=>{
 };
 document.addEventListener('visibilitychange',()=>{if(document.hidden)suspendFlight()});
 window.onkeydown=e=>{
+    if(!$("title").hidden){
+        if(e.code==="Enter" && !e.repeat && !$("launchpad").hidden && e.target===document.body)$("startStory").click();
+        return;
+    }
+    if(e.code==="KeyV" && !e.repeat && !paused){invertCordon();return}
     if(e.code==='Escape' && !e.repeat){
         if(!window.vesperBack())resumeFlight();
         return;
@@ -232,7 +243,6 @@ function resize(){
     if(photo.active)photo.dirty=true;
     camera.aspect=width/height;camera.updateProjectionMatrix();
 }
-window.onresize=resize;
 // Additive light halos on rooftop beacons.
 const glowCanvas=document.createElement('canvas');
 glowCanvas.width=glowCanvas.height=64;
@@ -366,7 +376,7 @@ function flightInterval(dt){
     clockDebt=error;
     return step;
 }
-function frame(ms){
+function frame(ms,scheduled=0){
     const delta=prev?Math.max(0,(ms-prev)/1000):tick;
     prev=ms;
     if(photo.active){
@@ -378,8 +388,11 @@ function frame(ms){
             measureFrame(delta);
             measurePursuit(delta,!!cityPatrol.target && !lesson.active);
         }
-        adaptQuality(delta);
-        const dt=flightInterval(delta);
+        // Preserve actual presentation intervals for telemetry. A 90 Hz
+        // display alternates 22/11 ms while delivering exactly 60 frames.
+        const interval=scheduled || delta;
+        adaptQuality(interval);
+        const dt=flightInterval(interval);
         advance(lesson.active && lesson.stage===3?dt*.55:dt);
         if(!paused){
             if(steerDirty)paintSteering();
@@ -402,15 +415,18 @@ function frame(ms){
 // leave the last frame (including its HUD) on screen. Never wait for the GPU
 // on the UI thread, and include skipped refreshes in the next time sample.
 const fences=[null,null];
-let fenceIndex=0,deadline=0;
+let fenceIndex=0,deadline=0,lastCallback=0,fastCallbacks=0,scheduledInterval=0,lastSlot=0;
 function resetPacing(){
-    deadline=0;
+    lastCallback=fastCallbacks=scheduledInterval=lastSlot=deadline=0;
     for(let i=0;i<2;i++){
         if(fences[i])flightGL.deleteSync(fences[i]);
         fences[i]=null;
     }
 }
 function canPresent(ms,gl){
+    const period=ms-lastCallback;
+    lastCallback=ms;
+    fastCallbacks=period>0 && period<14.8?Math.min(4,fastCallbacks+1):0;
     if(ms+.85<deadline)return false;
     const oldest=fences[fenceIndex];
     if(oldest){
@@ -418,8 +434,13 @@ function canPresent(ms,gl){
         gl.deleteSync(oldest);fences[fenceIndex]=null;
     }
     const interval=1000*frameBudget;
-    // Keep absolute phase on 120 Hz panels. Rebase after a missed refresh.
-    deadline=(deadline && ms-deadline<interval*.75?deadline:ms)+interval;
+    // Use the display-independent deadline only while callbacks arrive
+    // faster than 60 Hz. A missed slot or busy GPU retains real elapsed time.
+    const onTime=deadline && ms-deadline<interval*.75;
+    const slot=fastCallbacks>=2 && onTime?deadline:ms;
+    scheduledInterval=lastSlot?Math.max(0,slot-lastSlot)/1000:0;
+    lastSlot=slot;
+    deadline=(onTime?deadline:ms)+interval;
     return true;
 }
 function presentFlight(ms){
@@ -428,7 +449,7 @@ function presentFlight(ms){
     if(paused && !observing && !(photo.active && photo.dirty))return;
     if(!paused && run?.phase==='result' && lastHud>=0)return;
     if(!canPresent(ms,flightGL))return;
-    frame(ms);
+    frame(ms,scheduledInterval);
     fences[fenceIndex]=flightGL.fenceSync(flightGL.SYNC_GPU_COMMANDS_COMPLETE,0);
     fenceIndex^=1;
 }
@@ -437,7 +458,10 @@ window.addEventListener('DOMContentLoaded',()=>{
     fitBody();initLesson();radio.init();
     move(0);
     forecast(0,true);
+    // Mobile WebViews can resize between the deferred input and render scripts.
+    window.onresize=resize;
     resize();
     prepareFlight();
+    progressBoot('Проверяем двигатель');flightReady=true;finishBoot();
     requestAnimationFrame(presentFlight);
 });

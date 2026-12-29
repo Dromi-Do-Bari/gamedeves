@@ -1,6 +1,7 @@
 """Play the opening quest with real multitouch and preserve an existing pilot."""
 import os
 from playwright.sync_api import sync_playwright
+from vesper_start import enter
 
 
 with sync_playwright() as pw:
@@ -17,7 +18,8 @@ with sync_playwright() as pw:
         });
     """)
     page.goto(os.getenv('VESPER_URL', 'http://127.0.0.1:8765/'), timeout=90000)
-    assert page.evaluate('lesson.active && lesson.stage===0 && career.body===1')
+    enter(page, 'school')
+    assert page.evaluate('lesson.active && lesson.stage===-3 && career.body===1')
     page.evaluate('step(3)')
     assert page.evaluate('!speed && !cityPatrol.target')
     cdp = page.context.new_cdp_session(page)
@@ -31,7 +33,19 @@ with sync_playwright() as pw:
         box = page.locator(selector).bounding_box()
         return box['x']+box['width']/2, box['y']+box['height']/2
 
-    gas, drift = center_of('#gas'), center_of('#drift')
+    gas = center_of('#gas')
+    gesture('Start', [(112, 256), gas], "pedals.has('gas')")
+    page.evaluate('step(2)')
+    assert page.evaluate('lesson.stage===-2 && speed>=25 && pos.y===83')
+    gesture('Move', [(112, 190), gas], 'lift>.8')
+    page.evaluate('step(2)')
+    assert page.evaluate('lesson.stage===-1 && pos.y>=101')
+    gesture('End', [], 'wheel.hidden')
+    gesture('Start', [center_of('#brake')], "pedals.has('brake')")
+    page.evaluate('step(2)')
+    assert page.evaluate('lesson.stage===0 && speed===0 && pos.y===83')
+    gesture('End', [], 'pedals.size===0')
+    drift = center_of('#drift')
     center, right = (112, 256), (174, 256)
     gesture('Start', [center, gas], "pedals.has('gas') && !wheel.hidden")
     page.evaluate('step(4)')
@@ -54,19 +68,23 @@ with sync_playwright() as pw:
     assert page.evaluate("""!lesson.active && seed===912 && career.hp===72 && pos.x===100 && yaw===1 &&
         career.credits===180 && career.motor===3 && career.body===2 && localStorage.vesperLesson==='done'""")
     page.reload(timeout=90000)
+    enter(page)
     assert page.evaluate('!lesson.active && career.credits===180')
     page.tap('#pause')
     page.tap('#training')
     assert page.evaluate('lesson.active')
-    page.evaluate("""keys.KeyW=true;step(3);turn=1;keys.Space=true;step(1.5);
+    page.evaluate("""keys.KeyW=true;step(2);keys.KeyE=true;step(2);
+        release();keys.KeyS=true;step(1);release();keys.KeyW=true;step(3);turn=1;keys.Space=true;step(1.5);
         keys.Space=false;turn=0;step(.2)""")
     assert page.evaluate('lesson.stage===5 && motion.burst>0')
     page.tap('#skipLesson')
     assert page.evaluate('career.credits===180 && !lesson.active')
     page.evaluate('delete localStorage.vesperLesson')
     page.reload(timeout=90000)
+    enter(page, 'school')
     page.tap('#skipLesson')
     page.reload(timeout=90000)
+    enter(page)
     assert page.evaluate("!lesson.active && localStorage.vesperLesson==='skip' && pos.x===100 && career.hp===72")
     page.tap('#pause')
     page.tap('#challenge')

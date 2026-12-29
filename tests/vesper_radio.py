@@ -2,6 +2,7 @@
 import os
 
 from playwright.sync_api import sync_playwright
+from vesper_start import enter
 
 
 with sync_playwright() as pw:
@@ -21,6 +22,7 @@ with sync_playwright() as pw:
         });
     """)
     page.goto(os.getenv('VESPER_URL', 'http://127.0.0.1:8765/'), timeout=90000)
+    enter(page)
     js, tap = page.evaluate, page.tap
     assert js('career.chapter===0 && career.channel===0 && !lesson.active')
     tap('#pause')
@@ -58,6 +60,7 @@ with sync_playwright() as pw:
     gesture('End', [], 'wheel.hidden')
     assert js('paused && !radio.home && saved().career.chapter===1')
     page.reload(timeout=90000)
+    enter(page)
     assert js('!radio.home && pos.x===100 && career.hp===72 && career.chapter===1')
     tap('#air')
     tap('#respond')
@@ -87,6 +90,7 @@ with sync_playwright() as pw:
     tap('#respond')
     assert js("!paused && !run && pos.x===100 && career.hp===72 && career.bests['731-1']===36")
     page.reload(timeout=90000)
+    enter(page)
     js("beginRace(1,true)")
     assert js('!run.investigation && run.charge===72 && career.channel===2')
     # One clean pass pays once. Set the relative distance either side of the pass.

@@ -34,6 +34,10 @@ function touchingMedic(){
         const lane=Math.round(axis/100);
         if(Math.abs(axis-lane*100)>13)continue;
         for(let j=0;j<8;j++){
+            // Reject other lanes before computing their traffic phase or bob.
+            const y=j===7?82.3:skyHeights[j>>1]+along*9;
+            if(pos.y<y-1.5 || pos.y>y+2.83)continue;
+            if(j!==7 && Math.floor(hash(lane,j+along*8,204)*6)!==4)continue;
             const l=contactLane;
             sampleLane(l,lane,along,j,base);
             if(l.kind!==4 || Math.abs(l.at-base)>7)continue;

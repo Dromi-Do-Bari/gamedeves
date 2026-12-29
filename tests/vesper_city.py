@@ -1,6 +1,7 @@
 """Street life, graphics migration and shared pixel pipeline on the Android client."""
 import os
 from playwright.sync_api import sync_playwright
+from vesper_start import enter
 
 
 def main():
@@ -15,6 +16,7 @@ def main():
         page.add_init_script('''window.requestAnimationFrame=()=>0;localStorage.vesperLesson='skip';
             if(!localStorage.vesperQuality)localStorage.vesperQuality='2';''')
         page.goto(os.getenv('VESPER_URL', 'http://127.0.0.1:8765/'))
+        enter(page)
         page.evaluate("""()=>{
             career.credits=125;
             speed=18;
@@ -88,6 +90,7 @@ def main():
             return screenQuad.material===resolveEdges && !renderer.getContext().getError();
         }""")
         page.reload()
+        enter(page)
         assert page.evaluate('quality===3 && career.credits===125 && !observing && weather===2 && climate.rainfall.value===1')
         assert not errors, errors[:2]
         print('OK: preset migration, two-pass renderer, lighting, rain, fog, crowd, six vehicle models, cameras, credits')

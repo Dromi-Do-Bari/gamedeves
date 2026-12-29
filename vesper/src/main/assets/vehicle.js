@@ -1,6 +1,6 @@
 // The fuselage, air intakes, thrusters and lights share a single draw call.
 // +Z points toward the tail, the craft flies along -Z.
-function buildCar(body=1,distant=false){
+function buildCar(body=1,distant=false,mid=false){
     const coords=[],colors=[],types=[];
     const paint=0x9caabd, dark=0x101827, frame=0x3e495a, glass=0x051322;
     const red=0xff132c, ice=0x43f5ff, amber=0xff7935;
@@ -34,6 +34,19 @@ function buildCar(body=1,distant=false){
         }
     }
     function bar(x,y,z,w,h,d,tint,kind=0){
+        // The chamfer on a grille bar projects to less than one pixel at
+        // patrol distance. Keep all strips and lights, using square corners.
+        if(mid){
+            const a=x-w/2,b=x+w/2,l=y-h/2,t=y+h/2,u=z-d/2,v=z+d/2;
+            const front=[[a,l,u],[b,l,u],[b,t,u],[a,t,u]];
+            const back=[[a,l,v],[b,l,v],[b,t,v],[a,t,v]];
+            quad(...back,tint,kind);quad(...front.slice().reverse(),tint,kind);
+            for(let i=0;i<4;i++){
+                const j=(i+1)%4;
+                quad(front[i],front[j],back[j],back[i],tint,kind);
+            }
+            return;
+        }
         loft(x,[-1,1].map(s=>[z+s*d/2,w/2,y-h/2,y+h/2,.035]),tint,kind);
     }
     loft(0,[[-3.55,.93,-.33,.03,.13],[-2.2,1.52,-.53,.39,.2],[.55,1.6,-.61,.38,.28],[2.65,1.5,-.51,.32,.15],[3.1,1.23,-.33,.23,.12]],dark);
@@ -168,7 +181,7 @@ function buildCar(body=1,distant=false){
     }
     geometry.setIndex(new T.BufferAttribute(index,1));
     const material=new T.ShaderMaterial({
-        side:T.DoubleSide,
+        side:T.FrontSide,
         uniforms:{...wetUniforms,livery:{value:new T.Vector3(1.05,1.08,1.12)},braking:{value:0},power:{value:0}},
         vertexShader:`
         attribute vec3 base;attribute float kind;

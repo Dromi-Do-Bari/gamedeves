@@ -3,6 +3,7 @@ import os
 from statistics import median
 
 from playwright.sync_api import sync_playwright
+from vesper_start import enter
 
 
 def main():
@@ -15,6 +16,7 @@ def main():
         page.on('console', lambda m: errors.append(m.text) if m.type == 'error' else None)
         page.add_init_script("window.requestAnimationFrame=()=>0;localStorage.vesperLesson='skip';localStorage.vesperQuality='0'")
         page.goto(os.getenv('VESPER_URL', 'http://127.0.0.1:8765/'), timeout=90000)
+        enter(page)
         page.wait_for_function('loadedArt.size===5', polling=100, timeout=90000)
         page.evaluate("""()=>{
             reset();clearPatrol();weather=1;forecast(0,true);keys.KeyW=true;

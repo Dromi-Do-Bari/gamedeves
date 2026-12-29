@@ -1,5 +1,6 @@
 const T=THREE, $=id=>document.getElementById(id);
 const renderer=new T.WebGLRenderer({canvas:$('scene'),antialias:false,powerPreference:'high-performance'});
+progressBoot('Подготовка графики');
 const scene=new T.Scene(), camera=new T.PerspectiveCamera(68,1,.4,1600);
 const names=['Лотос','Верфи','Призма','Зенит','Радиопорт'];
 const palette=[0xfb235e,0xff9439,0x00ddef,0x9c60fc,0x15dfbd];
@@ -78,7 +79,15 @@ function cityTile(i,j){
         for(const s of [-1,1])solids.push({x:x+s*5,y:46,z:z+50,rx:.2,ry:.65,rz:44});
     }
     build();
-    tile={i,j,b,solids,shell,light,skyline:skyBlock.geometry(),tints:skyBlock.paint(),
+    // A conservative envelope includes bridges and signs that protrude
+    // beyond the building. Most 120 Hz queries lie in clear street lanes.
+    let x0=Infinity,x1=-Infinity,y0=Infinity,y1=-Infinity,z0=Infinity,z1=-Infinity;
+    for(const wall of solids){
+        x0=Math.min(x0,wall.x-wall.rx);x1=Math.max(x1,wall.x+wall.rx);
+        y0=Math.min(y0,wall.y-wall.ry);y1=Math.max(y1,wall.y+wall.ry);
+        z0=Math.min(z0,wall.z-wall.rz);z1=Math.max(z1,wall.z+wall.rz);
+    }
+    tile={i,j,b,solids,x0,x1,y0,y1,z0,z1,shell,light,skyline:skyBlock.geometry(),tints:skyBlock.paint(),
         matrices:fullBlock.geometry(),colors:fullBlock.paint(),
         farMatrices:farBlock.geometry(),farColors:farBlock.paint()};
     tiles.set(key,tile);nearbyTiles[slot]=tile;
@@ -215,11 +224,14 @@ function cityTile(i,j){
 }
 
 // Collision, radar and visibility share the procedural blocks, never GPU buffers.
-function solidsAt(x,z){
-    return cityTile(Math.floor(x/100),Math.floor(z/100)).solids;
+const emptyLane=[];
+function solidsAt(x,z,y,r,h){
+    const t=cityTile(Math.floor(x/100),Math.floor(z/100));
+    if(x+r<t.x0 || x-r>t.x1 || z+r<t.z0 || z-r>t.z1 || y+h<t.y0 || y-h>t.y1)return emptyLane;
+    return t.solids;
 }
 function safe(x,y,z,radius=.08,halfHeight=.08){
-    const boxes=solidsAt(x,z);
+    const boxes=solidsAt(x,z,y,radius,halfHeight);
     for(let i=0;i<boxes.length;i++){
         const b=boxes[i];
         if(Math.abs(y-b.y)<b.ry+halfHeight && Math.abs(x-b.x)<b.rx+radius && Math.abs(z-b.z)<b.rz+radius)return false;
@@ -231,8 +243,12 @@ function lineOfSight(a,b){
     const dx=b.x-a.x,dy=b.y-a.y,dz=b.z-a.z;
     const x0=Math.floor(Math.min(a.x,b.x)/100),x1=Math.floor(Math.max(a.x,b.x)/100);
     const z0=Math.floor(Math.min(a.z,b.z)/100),z1=Math.floor(Math.max(a.z,b.z)/100);
+    const left=Math.min(a.x,b.x),right=Math.max(a.x,b.x),low=Math.min(a.y,b.y),high=Math.max(a.y,b.y);
+    const near=Math.min(a.z,b.z),far=Math.max(a.z,b.z);
     for(let i=x0;i<=x1;i++)for(let j=z0;j<=z1;j++){
-        const walls=cityTile(i,j).solids;
+        const tile=cityTile(i,j);
+        if(right<tile.x0 || left>tile.x1 || far<tile.z0 || near>tile.z1 || high<tile.y0 || low>tile.y1)continue;
+        const walls=tile.solids;
         for(let k=0;k<walls.length;k++){
             const w=walls[k];
             const x=w.x-a.x,y=w.y-a.y,z=w.z-a.z;
@@ -272,8 +288,9 @@ function outsideBox(m,k,pad,planes){
 }
 // The matrix buffer only contains scales and translations. Every slot starts
 // diagonal, so compacting a visible box needs just six transform writes.
-function putBox(index,m,k,c,off){
-    const a=towers.instanceMatrix.array,b=params.array,d=index*16,s=index*4;
+function putBox(batch,m,k,c,off){
+    const index=batch.count++;
+    const a=batch.instanceMatrix.array,b=batch.geometry.attributes.spec.array,d=index*16,s=index*4;
     a[d]=m[k];a[d+5]=m[k+5];a[d+10]=m[k+10];
     a[d+12]=m[k+12];a[d+13]=m[k+13];a[d+14]=m[k+14];
     b[s]=c[off];b[s+1]=c[off+1];b[s+2]=c[off+2];b[s+3]=c[off+3];
@@ -319,7 +336,7 @@ function packCity(view=camera){
     repack=false;packedAt.copy(eye);packedFrustum.copy(cityFrustum);
     const near=lean()?0:[1,0,2,4][quality];
     const far=lean()?1:[4,1,6,9][quality];
-    let count=0;
+    towers.count=decks.count=0;
     for(const tile of activeTiles){
         const {b,range2}=tile;
         if(lean() && range2>25)continue;
@@ -343,12 +360,16 @@ function packCity(view=camera){
         const guard=10.1+.061*reach;
         for(let j=0;j<n;j++){
             if(outsideBox(matrices,j*16,guard,cityFrustum.planes))continue;
-            putBox(count++,matrices,j*16,colors,j*4);
+            const k=j*16;
+            const deck=matrices[k+13]+matrices[k+5]*.5<5.1;
+            putBox(deck?decks:towers,matrices,k,colors,j*4);
         }
     }
     matrix.makeScale(2000,1,2000).setPosition(eye.x,0,eye.z);
-    towers.setMatrixAt(count,matrix);params.setXYZW(count,0,0,0,2);
-    towers.count=count+1;
+    decks.setMatrixAt(decks.count,matrix);
+    roadGeometry.attributes.spec.setXYZW(decks.count++,0,0,0,2);
+    uploadPrefix(decks.instanceMatrix,decks.count);
+    uploadPrefix(roadGeometry.attributes.spec,decks.count);
     uploadPrefix(towers.instanceMatrix,towers.count);
     uploadPrefix(params,towers.count);
 }

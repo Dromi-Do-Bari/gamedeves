@@ -2,6 +2,7 @@
 import os
 
 from playwright.sync_api import sync_playwright
+from vesper_start import enter
 
 
 def main():
@@ -14,6 +15,7 @@ def main():
         page.on('console', lambda m: errors.append(m.text) if m.type == 'error' else None)
         page.add_init_script("localStorage.vesperLesson='skip'")
         page.goto(os.getenv('VESPER_URL', 'http://127.0.0.1:8765/'), timeout=90000)
+        enter(page)
         page.wait_for_function('time>.15 && fences.every(Boolean)', timeout=60000)
         assert page.evaluate('!renderer.domElement.style.transform && flightGL.getError()===0')
         page.tap('#races')

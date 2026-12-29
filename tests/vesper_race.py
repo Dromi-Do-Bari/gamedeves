@@ -1,6 +1,7 @@
 """Race the production courses with the same fixed-step clock used on Android."""
 import os
 from playwright.sync_api import sync_playwright
+from vesper_start import enter
 
 
 def main():
@@ -20,6 +21,7 @@ def main():
             window.check=(ok,what)=>{if(!ok)throw Error(what)};
         """)
         page.goto(os.getenv('VESPER_URL', 'http://127.0.0.1:8765/'))
+        enter(page)
         page.evaluate("""()=>{
             check(!run && !eventScene.visible,'free flight by default');
             openGrid();check(paused && !$('championship').hidden,'routes');
@@ -146,6 +148,7 @@ def main():
         page.tap('#close')
         page.evaluate("beginRace(1,true);keys.KeyW=true;step(6);save()")
         page.reload()
+        enter(page)
         page.evaluate("""()=>{
             check(career.motor===1 && career.wins===3 && Object.keys(career.bests).length===3,'persist');
             check(!enabled && career.selected===1,'preferences');

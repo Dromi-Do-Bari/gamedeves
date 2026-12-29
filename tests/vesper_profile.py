@@ -1,11 +1,12 @@
 """Optional render-cost comparison. Run with only one browser active.
-Set VESPER_BASELINE_URL to a running 0.17.0 server to compare the same
+Set VESPER_BASELINE_URL to a running 0.18.0 server to compare the same
 route in ABBA order. Forced readback includes GPU work, not presentation.
 """
 import os
 from statistics import median
 
 from playwright.sync_api import sync_playwright
+from vesper_start import enter
 
 
 def profile(browser, url, reduced):
@@ -16,6 +17,7 @@ def profile(browser, url, reduced):
     page.add_init_script("""window.requestAnimationFrame=()=>0;
         localStorage.vesperLesson='skip';localStorage.vesperQuality='0'""")
     page.goto(url, timeout=90000)
+    enter(page)
     page.wait_for_function('loadedArt.size===5', polling=100, timeout=90000)
     page.evaluate("""reduced=>{
         if(reduced)for(let i=0;i<60;i++)adaptQuality(.065);

@@ -1,14 +1,14 @@
-// FM 73.1. The episode borrows a clear avenue in the current city. Its two
-// short sorties never replace the garage's saved parking spot or hull health.
+// FM 73.1. The episode borrows a clear avenue in the current city. Its
+// training flights never replace the garage's saved parking spot or hull health.
 const radio=(()=>{
     const pages=[
         ['Чужой номер',
-         'Я Мира, веду ночной эфир. Твой борт только что прошёл финиш на Верфях. Странно, да? Я ведь вижу тебя здесь.',
-         'Пролети через три маяка. На третьем подними нос, чтобы я записала сигнал твоей машины.',
+         'Каждая турбина поёт по-своему. Сравню твой звук с записью финиша. Если они разные, смогу оспорить штраф.',
+         'Держи газ и лети сквозь кольца. После второго тяни руль вверх до 101 м и отпусти.',
          'НАЙТИ СИГНАЛ'],
         ['Два следа',
-         'Твой номер передают сразу два борта. Патруль уже на хвосте. Давай покажем им третий. Я поставила тебе передатчик «Эхо».',
-         'Разгонись. Нажми «Эхо» и смени высоту или тормози. Отделись от копии на 32 м и удержи разрыв.',
+         'Слышишь? У тебя два мотора, а на записи три. Пока я ищу двойника, сбей патруль со следа. «Эхо» создаст ложную цель.',
+         'Набери 90 км/ч. Нажми «Эхо» и сразу тяни руль вверх. Оторвись от копии на 32 м и удержи разрыв.',
          'УЙТИ ОТ ПАТРУЛЯ'],
         ['На одной волне',
          'Поймала источник! На «Красной линии» кто-то подменяет номера всех пилотов. Мне нужна запись до самого финиша.',
@@ -48,13 +48,23 @@ const radio=(()=>{
     ring.visible=false;scene.add(ring);
     let home=null,beacon=0,fromMenu=false,entering=false,waiting=false;
     const panel=$('transmission'),body=document.body;
+    let intro=false,dispatch=false,lineKey='';
+    function transmit(key){
+        lineKey=key;
+        $('replayLine').hidden=!enabled || !speechOn || !broadcast;
+        mixDrive(true);playClip('tune',.13);say(key);
+    }
+    $('replayLine').onclick=()=>say(lineKey);
+    function begin(){
+        open('',career.chapter===0);
+    }
     function init(){
         if(!Number.isInteger(career.chapter) || career.chapter<0 || career.chapter>4)career.chapter=0;
         if(![1,2].includes(career.channel) || career.chapter!==4)career.channel=0;
         $('frequency').textContent=career.chapter<4?'◉ СЮЖЕТ　'+(career.chapter+1)+'/4':'◉ ЭФИР　73.1';
         $('airMenu').textContent=career.chapter<4?'Сюжет':'Эфир';
     }
-    function open(reason=''){
+    function open(reason='',prologue=false){
         if(run || lesson.active || observing || home || photo.active || !terminal.hidden || !panel.hidden)return;
         if(cityPatrol.target){notify('Уходи от патруля, чтобы выйти в эфир');return}
         fromMenu=paused && !reason;
@@ -75,14 +85,34 @@ const radio=(()=>{
         $('alternative').hidden=!choice;
         $('respond').textContent=index===4?(fromMenu?'К ПАУЗЕ':'В ГОРОД'):choice?'СТЕРЕТЬ  ·  ЭХО −5 С':(reason?'ПОВТОРИТЬ':button)+'　»';
         $('alternative').textContent=index===4?(quiet?'СМЕНИТЬ НА НИТРО':'СМЕНИТЬ НА ЭХО'):'В ЭФИР  ·  НИТРО +16%';
+        intro=prologue;dispatch=index===4;
+        if(intro){
+            $('fileNumber').textContent='ПРОЛОГ　/　ВЕРФИ　02:17';
+            $('radioTitle').textContent='Двойник';
+            $('radioText').textContent='Я Мира. Моя студия над твоим ангаром. Ты всё ещё на стоянке, а на Верфях уже финишировал борт с твоим номером. Штраф пришёл тебе.';
+            $('objective').textContent='Пока патруль ищет ангар, проверим управление на закрытой улице. Я буду на связи.';
+            $('respond').textContent='ПРОЙТИ УРОК';
+            $('alternative').hidden=false;
+            $('alternative').textContent='Я УЖЕ УМЕЮ';
+        }else if(dispatch){
+            $('radioTitle').textContent='Белый шум';
+            $('fileNumber').textContent='ЭПИЛОГ　/　ЛИНИЯ 03';
+            $('radioText').textContent=(quiet?'На тихом канале два щелчка.':'В прямой эфир пробилась сирена.')+
+                ' Скорая застряла у кордона. Открой проход передатчиком, и за тобой пройдут медики.';
+            $('objective').textContent=reason || 'Лети прямо. За 100 м нажми «Импульс» над тормозом и пройди сквозь бирюзовое поле.'+(career.relay?'':' +100 кр.');
+            $('respond').textContent=reason?'ЕЩЁ РАЗ':'К КОРДОНУ';
+        }
         panel.hidden=false;
+        transmit(intro?'first':['signal','pursuit','race','choice','medic'][index]);
     }
     function dismiss(){
+        stopSpeech();
         panel.hidden=true;
         if(fromMenu)suspendFlight();
         else resumeFlight();
     }
     function setChannel(channel){
+        dispatch=false;transmit('live');
         if(career.chapter===3)career.credits+=180;
         career.channel=channel;career.chapter=4;
         init();save();
@@ -95,7 +125,9 @@ const radio=(()=>{
         fromMenu=false;
     }
     function start(){
-        if(career.chapter===4){dismiss();return}
+        stopSpeech();
+        if(intro){panel.hidden=true;startLesson(true);return}
+        if(career.chapter===4 && !dispatch){dismiss();return}
         if(career.chapter===3){setChannel(1);return}
         panel.hidden=true;
         if(career.chapter===2){
@@ -112,6 +144,9 @@ const radio=(()=>{
         // The pursuit starts only once the pilot is moving.
         pos.set(0,waiting?101:83,waiting?-470:0);
         yaw=0;pitch=-.085;career.hp=100;decoy.cooldown=0;
+        if(career.chapter===4){
+            cityPatrol.barrier={at:new T.Vector3(0,83,-270),fx:0,fz:-1,heading:0,distance:270,previous:270,age:0};
+        }
         updateDistrict();resumeFlight();save();
     }
     function leaveSortie(){
@@ -119,7 +154,7 @@ const radio=(()=>{
         clearPatrol();resetGrid();
         pos.copy(home.pos);yaw=home.yaw;pitch=home.pitch;
         career.hp=home.hp;decoy.cooldown=home.cooldown;
-        home=null;ring.visible=false;body.classList.remove('sortie');
+        showPulse(null);home=null;ring.visible=false;body.classList.remove('sortie');
         updateDistrict();resumeFlight();save();
     }
     function nextPage(failure=''){
@@ -128,10 +163,34 @@ const radio=(()=>{
         fromMenu=false;
     }
     function flyingLesson(){
-        return home && (career.chapter===0 || waiting);
+        return home && (career.chapter===0 || career.chapter===4 || waiting);
+    }
+    function escort(){
+        const b=cityPatrol.barrier;
+        crossBlock(cityPatrol);
+        if(cityPatrol.barrier && Math.abs(pos.y-83)<65 && pos.z<=45)return;
+        leaveSortie();
+        if(!b.success){
+            open(b.inverted?'Ты облетел поле. Чтобы открыть коридор, пройди сквозь него по центру.':
+                'Кордон всё ещё закрыт. Держи газ. Когда «Импульс» загорится бирюзовым, нажми его вторым пальцем.');
+            return;
+        }
+        const reward=!career.relay;
+        if(reward){career.credits+=100;career.relay=1;save()}
+        suspendFlight();$('menu').hidden=true;
+        fromMenu=intro=dispatch=false;
+        $('onAir').textContent='●　ПРЯМОЙ ЭФИР';
+        $('dismiss').textContent='В город　×';
+        $('fileNumber').textContent='ЭПИЛОГ　/　СВЯЗЬ ВОССТАНОВЛЕНА';
+        $('radioTitle').textContent='Путь открыт';
+        $('radioText').textContent='Врачи только что вышли на связь. Просили тебя поблагодарить. Успели в больницу до того, как закрыли мосты.';
+        $('objective').textContent=(reward?'+100 кр.　':'')+'В погоне «Импульс» даёт рывок при пролёте сквозь поле и на 7 с ускоряет перезарядку «Эха».';
+        $('alternative').hidden=true;$('respond').textContent='В ГОРОД　»';
+        panel.hidden=false;transmit('saved');
     }
     function step(){
         if(!home)return;
+        if(career.chapter===4){escort();return}
         if(career.chapter===1){
             if(waiting && (Math.abs(pos.x)>60 || Math.abs(pos.z+470)>150)){
                 nextPage('Патруль потерял твой след. Держи газ и лети прямо до перехвата.');
@@ -169,6 +228,13 @@ const radio=(()=>{
     function hud(w,h){
         if(!home)return;
         const size=Math.max(11,h*.033);
+        if(career.chapter===4){
+            const b=cityPatrol.barrier;
+            const tip=b.inverted?'ПРОХОДИ ЧЕРЕЗ ПОЛЕ':canInvert(b)?'ЖМИ «ИМПУЛЬС»':b.distance>100?'ДЕРЖИ ГАЗ　/　ЛЕТИ ПРЯМО':'ВЕРНИСЬ В ЦЕНТР';
+            tag('КОРДОН　'+Math.ceil(b.distance)+' М',w*.5,h*.11,w*.29,size,aqua);
+            tag(tip,w*.5,h*.19,w*.36,size,pitchBlack,b.inverted || canInvert(b)?aqua:acid);
+            return;
+        }
         if(career.chapter===1){
             const tip=waiting?'МИРА　/　НАБЕРИ 90 КМ/Ч':decoy.active?'НАБИРАЙ ВЫСОТУ ИЛИ ТОРМОЗИ':
                 decoy.cooldown?'ОТОРВИСЬ ОТ ПАТРУЛЯ':'НАЖМИ «ЭХО» НАД ТОРМОЗОМ';
@@ -210,12 +276,15 @@ const radio=(()=>{
         }
     }
     $('respond').onclick=start;
-    $('alternative').onclick=()=>setChannel(career.chapter===4 && career.channel===2?1:2);
+    $('alternative').onclick=()=>{
+        if(intro){panel.hidden=true;resumeFlight();open();return}
+        setChannel(career.chapter===4 && career.channel===2?1:2);
+    };
     $('dismiss').onclick=dismiss;
     $('air').onclick=$('airMenu').onclick=()=>open();
     $('quitFlight').onclick=leaveSortie;$('retryFlight').onclick=startSortie;
     $('intercepted').onclick=()=>{freeFlight();open()};
-    return {get home(){return home},init,open,dismiss,step,flyingLesson,pursuitEnded,present,hud,startRace,finishRace,
+    return {get home(){return home},init,begin,open,dismiss,step,flyingLesson,pursuitEnded,present,hud,startRace,finishRace,
         result,raceHud,leaveRace(){body.classList.remove('investigating')},
         suspend(){panel.hidden=true;$('airMenu').disabled=lesson.active || !!cityPatrol.target}};
 })();
