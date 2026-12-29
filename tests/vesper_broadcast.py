@@ -20,7 +20,9 @@ with sync_playwright() as pw:
     page.goto(os.getenv('VESPER_URL', 'http://127.0.0.1:8765/'), timeout=90000)
     enter(page, None)
     assert js("""paused && !driveAudio && !time && loadUnits===9 && $("cover").naturalWidth>900 &&
-        broadcast.score.duration>47.95 && broadcast.fx.duration>73.85 &&
+        broadcast.score.duration>47.95 && broadcast.fx.duration>80 &&
+        ['fm','rush','number','window','promise','check','first','signal','pursuit','race',
+         'choice','medic','saved','live',...prompts].every(k=>broadcast.cuts[k]) &&
         Object.values(broadcast.cuts).every(([o,d])=>d>0 && o>=0 && o+d<=broadcast.fx.duration)""")
     for w, h in [(568, 300), (760, 366), (900, 410)]:
         page.set_viewport_size(dict(width=w, height=h))
@@ -42,6 +44,9 @@ with sync_playwright() as pw:
     assert js('driveAudio.voice!==previousVoice')
     tap('#respond')
     assert js('lesson.active && lesson.story && lesson.stage===-3 && !paused')
+    js('window.gasLine=driveAudio.voice;showCue(-2);showCue(-1)')
+    assert js('gasLine.key==="gas" && driveAudio.voice===gasLine && lesson.stage===-1')
+    page.wait_for_function('driveAudio.voice?.key==="brake"', polling=40, timeout=8000)
     tap('#skipLesson')
     assert js('paused && !lesson.active && $("radioTitle").textContent==="Чужой номер"')
     tap('#dismiss')

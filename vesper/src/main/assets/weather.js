@@ -40,9 +40,12 @@ uniform vec3 solar;
 uniform sampler2D sunset,river;
 float sunlightPower(){return daylight*(1.-storm*.955);}
 vec3 mistColor(vec3 ray){
-    vec3 base=mix(vec3(.054,.095,.21),vec3(.207,.355,.52),daylight);
+    vec3 base=mix(vec3(.145,.055,.255),vec3(.245,.321,.55),daylight);
     float facing=max(0.,dot(ray,solar));
-    base=mix(base,vec3(.205,.31,.485),storm*.86);
+    base=mix(base,vec3(.205,.26,.475),storm*.86);
+    // Warm light from the docks hangs below the cloud layer.
+    float skyline=max(0.,1.-abs(ray.y-.025)*3.1);
+    base+=mix(vec3(.31,.062,.141),vec3(.118,.05,.06),daylight)*skyline*skyline;
     float cube=facing*facing*facing;
     // Broad scattered light fades to a tighter warm lobe around the sun.
     float lobe=cube*cube;

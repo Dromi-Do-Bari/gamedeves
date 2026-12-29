@@ -128,7 +128,8 @@ window.onkeydown=e=>{
         if(['Escape','Enter','Space'].includes(e.code)){
             e.preventDefault();
             if(!e.repeat){
-                if(opening.held && e.code!=='Escape')opening.resume();
+                if(e.code==='Enter' && e.target===$('pauseOpening') && !opening.held)opening.pause();
+                else if(opening.held && e.code!=='Escape')opening.resume();
                 else opening.finish();
             }
         }
@@ -463,7 +464,12 @@ function canPresent(ms,gl){
 function presentFlight(ms){
     requestAnimationFrame(presentFlight);
     if(document.hidden)return;
-    if(paused && !observing && !(photo.active && photo.dirty) && (!opening.active || opening.held))return;
+    // The comic paints its own panels without submitting any WebGL work.
+    if(opening.active){
+        if(!opening.held && ms-prev>=1000/30-1)frame(ms);
+        return;
+    }
+    if(paused && !observing && !(photo.active && photo.dirty))return;
     if(!paused && run?.phase==='result' && lastHud>=0)return;
     if(!canPresent(ms,flightGL))return;
     frame(ms,scheduledInterval);

@@ -17,7 +17,7 @@ with sync_playwright() as pw:
         window.saved=()=>JSON.parse(localStorage.vesper2);
         window.seek=t=>{
             while(opening.active && opening.elapsed<t-.00001)frame(prev+Math.min(.1,t-opening.elapsed)*1000);
-            return camera.position.toArray();
+            return $("comic").toDataURL("image/jpeg",.5).length;
         };
         if(!localStorage.vesper2){
             localStorage.vesperLesson='done';
@@ -37,6 +37,21 @@ with sync_playwright() as pw:
     tap('#pause')
     tap('#homeBtn')
     original = js('saved()')
+    for end in ('skip', 'watch'):
+        tap('#readComic')
+        assert js('opening.active && !opening.page && paused && $("title").hidden')
+        js('seek(10.9)')
+        assert js('opening.page===5 && $("caption").textContent.includes("твой номер")')
+        tap('#pauseOpening')
+        js('frame(prev+5000)')
+        assert js('opening.held && opening.elapsed<11 && !driveAudio.voice')
+        tap('#continueOpening')
+        if end == 'skip':
+            tap('#skipOpening')
+        else:
+            js('seek(20.6)')
+        assert js('!opening.active && !$("title").hidden && $("transmission").hidden && !time')
+        assert js('saved()') == original
     for cancel in ['button', 'back', 'escape']:
         tap('#restartStory')
         assert js('$("restartDialog").open && document.activeElement===$("keepStory")')
@@ -51,29 +66,31 @@ with sync_playwright() as pw:
         assert js('!opening.active && career.chapter===4 && career.channel===2 && career.relay')
     tap('#restartStory')
     tap('#confirmStory')
-    assert js('paused && opening.active && seed===731 && weather===3 && !$("coldOpen").hidden')
+    assert js('paused && opening.active && seed===915 && weather===1 && !$("coldOpen").hidden')
     assert js('!career.chapter && !career.relay && !career.channel && !career.prologue')
     reset = js('saved()')
     assert reset['career'] == dict(original['career'], chapter=0, relay=0, channel=0, prologue=0)
     assert reset == dict(original, career=reset['career'])
     assert reset['career']['episodePaid'] == reset['career']['relayPaid'] == 1
     assert js('localStorage.vesperLesson==="done" && lesson.completed && !run && !radio.home')
+    js('window.idle=renderer.info.render.frame')
     views = [js('seek(1)')]
-    assert js('!!driveAudio.voice && !$("slate").hidden && $("caption").textContent.includes("волне")')
+    assert js('driveAudio.voice.key==="fm" && $("studioSheet").naturalWidth>1700 && $("docksSheet").naturalWidth>1700')
     js('suspendFlight();frame(prev+30000);save()')
     assert js('opening.held && opening.elapsed<1.01 && !driveAudio.voice && !$("continueOpening").hidden')
     assert js('saved()') == reset
     tap('#continueOpening')
     assert js('!opening.held && !!driveAudio.voice')
-    for stamp in [3.8, 6.9, 8.6, 12.1]:
+    for index, stamp in enumerate([2.8, 5.9, 7.2, 9.7, 11.3, 15.2, 18.55], 1):
         views.append(js(f'seek({stamp})'))
         assert js('flightGL.getError()===0 && !cityPatrol.target && !radio.home && !lesson.active')
-        if stamp == 8.6:
-            assert js('!$("reader").hidden && $("caption").textContent.includes("финишировал")')
-        if stamp == 12.1:
-            assert js('$("reader").hidden && $("slateTitle").textContent==="АНГАР 07" && craft.visible')
-    assert len(set(map(tuple, views))) == 5
-    js('seek(14.7)')
+        assert js('renderer.info.render.frame===idle && seed===915 && weather===1 && !time')
+        assert js('opening.page') == index
+        assert js('$("folio").textContent') == f'0{index+1} / 08'
+        if index == 6:
+            assert js('$("caption").textContent.includes("Ты ведь здесь")')
+    assert min(views)>10000 and len(set(views))==8
+    js('seek(20.6)')
     assert js('''!opening.active && $("coldOpen").hidden && !$("transmission").hidden &&
         $("radioTitle").textContent==="Двойник" && seed===915 && weather===1 &&
         !time && yaw===1 && pos.x===100 && pos.y===80 && pos.z===0 && career.hp===62''')

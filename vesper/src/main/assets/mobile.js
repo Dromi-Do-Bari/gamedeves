@@ -74,7 +74,10 @@ const blockFragment=climateGLSL+lightingGLSL+skylineGLSL+`
             if(style>3.5){
                 float id=floor(style-3.5);
                 vec2 uv=clamp(face/vec2(30.,15.)+.5,.005,.995);
-                c=texture2D(neon,(uv+vec2(mod(id,2.),floor(id*.5)))*.5).rgb*1.14;
+                c=texture2D(neon,(uv+vec2(mod(id,2.),floor(id*.5)))*vec2(.5,.25)).rgb*1.16;
+                vec2 inset=min(uv,1.-uv);
+                float border=min(inset.x*2.,inset.y);
+                c+=vec3(.24,.69,.79)*(1.-smoothstep(.006,.029,border));
             }else if(style>2.5){
                 vec2 uv=vec2(fract(face.x/16.7),clamp(face.y/4.56+.5,.01,.99));
                 uv.y=(uv.y+mod(floor(face.x/16.7)+2.,4.))*.25;
@@ -105,7 +108,11 @@ const blockFragment=climateGLSL+lightingGLSL+skylineGLSL+`
                 if(near>.0){
                     vec2 local=abs(mod(p,100.)-50.);
                     float kerb=1.-smoothstep(.0,4.7,abs(max(local.x,local.y)-45.2+ripple));
-                    c+=vec3(.09,.32,.49)*kerb*rainfall*(.58+ripple)*near;
+                    c+=vec3(.08,.51,.73)*kerb*rainfall*(.87+ripple)*near;
+                    // Ripples stretch the reflected red and blue edge lights down the avenue.
+                    float gap=(max(local.x,local.y)-41.5)+wave*2.7;
+                    vec3 spill=mix(vec3(.98,.04,.22),vec3(.02,.53,.88),step(0.,ray.x+ray.z));
+                    c+=spill*near*wet*(.36+.44*ripple)/(1.+gap*gap*.21);
                     vec3 lamp=sirenPos-world;
                     vec3 delta=lamp-ray*max(0.,dot(lamp,ray));
                     c+=sirenTint*wet*near*1.25/(1.+.057*dot(delta,delta)+.00031*dot(lamp,lamp));
@@ -128,12 +135,28 @@ const blockFragment=climateGLSL+lightingGLSL+skylineGLSL+`
                 float rim=1.-abs(dot(normal0,view));
                 vec3 r=reflect(view,normal0);
                 vec3 sheen=windowLight(world,r,normal0,rim,d,paint.rgb);
-                float lamp=smoothstep(.41,.8,max(pane.r,pane.g));
+                // Group lit rooms into suites. Vertical ribs and service floors
+                // break up the repeating glass grid without more meshes.
+                vec2 floorId=floor(tc*vec2(2.,1.));
+                float suite=fract(dot(floorId,vec2(.5167,.7183))+pattern*13.4);
+                float lamp=smoothstep(.31,.77,max(pane.r,pane.g));
+                vec3 bank=mix(vec3(.39,.67,.95),vec3(1.,.345,.47),step(.46,pattern));
+                bank=mix(bank,vec3(1.,.67,.24),step(.81,suite));
                 vec3 interior=mix(vec3(.69,.86,1.13),vec3(1.32,1.11,.88),lamp);
                 float trim=1.-smoothstep(.18,1.6,edge);
                 float above=smoothstep(.0,1.,world.y*.008);
                 float bevel=1.-smoothstep(.06,.68,abs(face.x-width*.5));
-                pane=pane*interior*(.61+.38*pattern+.22*above)+sheen+light*(.48+.65*pane.b);
+                vec3 glass=mix(vec3(.47,.67,1.),vec3(.83,.39,.79),pattern);
+                pane=pane*interior*glass*(.43+.42*pattern+.28*above)+sheen*.72+light*(.48+.65*pane.b);
+                float close=1.-smoothstep(80.,290.,d);
+                float spine=abs(fract(tc.x*.5)-.5);
+                float rib=1.-smoothstep(.008,.04,spine);
+                pane*=1.-rib*close*.76;
+                pane+=bank*(.28+suite)*lamp;
+                float tower=1.-smoothstep(.25,1.08,width*.5-abs(face.x));
+                float strip=1.-smoothstep(.02,.064,abs(fract(tc.y*.5+pattern)-.5));
+                pane+=bank*close*(.63*tower+.41*strip*step(.49,pattern)+.15*rib*suite);
+                pane+=vec3(.04,.37,.45)*(.2+lamp)*step(.76,suite)*close;
                 pane+=paint.rgb*trim*.24+vec3(1.,.48,.13)*lamp*(.13+.39*(1.-daylight));
                 pane+=vec3(.98,.56,.28)*bevel*sun;
                 float neon=1.-smoothstep(0.,5.,size0.y*.5-face.y);
@@ -158,7 +181,7 @@ const blockFragment=climateGLSL+lightingGLSL+skylineGLSL+`
             vec3 flash=sirenPos-cameraPosition;
             vec3 delta=flash-view*clamp(dot(view,flash),0.,d);
             c+=sirenTint*rainfall*min(d*.04,1.)*.21/(1.+.028*dot(delta,delta)+.0003*dot(flash,flash));
-            vec3 haze=mistColor(view)+vec3(.003,.051,.081)*(1.-smoothstep(5.,83.,world.y));
+            vec3 haze=mistColor(view)+vec3(-.052,.161,.16)*(1.-smoothstep(5.,83.,world.y));
             c=mix(c,haze,fog);
             c*=vec3(1.02,1.,1.025);
             gl_FragColor=vec4(c*c,1.);
@@ -182,7 +205,7 @@ const skyShader=new T.ShaderMaterial({
             vec2 uv=vec2(atan(n.x,-n.z)*.159155+.56358,clamp((lat*.414+max(0.,lat-.095)*.88+.08594)*1.7067,.02,.997));
             vec3 cloud=texture2D(sunset,uv).rgb;
             float d=distance(solar,n);
-            vec3 c=mix(vec3(.018,.034,.103)+cloud.b*.105,cloud*cloud*vec3(1.04,.84,1.07)+vec3(.017,.068,.173),daylight);
+            vec3 c=mix(vec3(.034,.009,.094)+cloud*vec3(.32,.058,.33),cloud*cloud*vec3(1.04,.84,1.07)+vec3(.017,.068,.173),daylight);
             c+=vec3(.91,.42,.085)*sunlightPower()*exp(-d*3.1)*.34;
             if(storm>0.){
                 vec2 wind=n.xz/(.35+max(n.y,0.))*.016-vec2(.0001,.00004)*clock;
@@ -190,7 +213,9 @@ const skyShader=new T.ShaderMaterial({
                 c=mix(c,vec3(.111,.16,.276)*(.34+.68*cover+.87*cloud.b),storm);
             }
             c+=sunlightPower()*vec3(1.,.58,.22)*(.67*exp(-d*6.)+1.6*(1.-smoothstep(.013,.015,d)));
-            c=mix(mistColor(n),c,smoothstep(-.075,.13,n.y));
+            float horizon=1.-smoothstep(.05,.46,abs(n.y));
+            c+=vec3(.34,.048,.155)*horizon*horizon*(1.-daylight);
+            c=mix(mistColor(n),c,smoothstep(-.075,.24,n.y));
             // A banded disc behind the skyline, anchored to the sky.
             float bars=smoothstep(.15,.24,fract((n.y-solar.y)*64.+.5));
             float disk=(1.-smoothstep(.078,.081,d))*sunlightPower();

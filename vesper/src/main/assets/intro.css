@@ -28,7 +28,9 @@
 #loading progress::-webkit-progress-bar{background:#2c244b}
 #loading progress::-webkit-progress-value{background:var(--acid);transition:width .12s}
 #loading strong{display:block;font:italic 850 min(1.52vw,3.4vh)/1.4 system-ui;color:#fff3e1;letter-spacing:0}
-#titleSound{position:absolute;right:4%;top:6%;background:#09061fcd;display:flex;align-items:center;padding:1.8vh 1.3vw;gap:.7vw;font:800 min(1.42vw,3.1vh) system-ui;letter-spacing:.02em}
+#titleTools{position:absolute;right:4%;top:6%;display:flex;gap:1vw}
+#readComic span{color:var(--acid)}
+#titleSound,#readComic{background:#09061fcd;display:flex;align-items:center;padding:1.8vh 1.3vw;gap:.7vw;font:800 min(1.42vw,3.1vh) system-ui;letter-spacing:.02em}
 #titleSound svg{width:4.5vh;height:4.5vh}
 #titleSound[aria-pressed=false] svg{color:#ff5077}
 #titleSound[aria-pressed=false] path:last-child{opacity:.12}
@@ -82,20 +84,15 @@ body.blocked #drift{width:24vmin}
 #restartDialog button{flex:1;padding:2.55vh 0;letter-spacing:0;text-transform:uppercase;border-radius:1px;transform:skew(-6deg)}
 #restartDialog #confirmStory{color:var(--ink);background:var(--acid);box-shadow:3px 4px var(--berry)}
 #restartDialog button:focus-visible{outline:2px solid var(--aqua);outline-offset:3px}
-#coldOpen{position:absolute;inset:0;z-index:10;overflow:hidden;background:linear-gradient(#070518 0 7.7%,transparent 7.8% 87%,#070518 87.1%);
-    color:#fff9e9;font:800 min(1.5vw,3.25vh) system-ui;letter-spacing:.05em}
-#coldOpen:before{content:'';position:absolute;inset:7.7% 0 13%;background:radial-gradient(ellipse,#0c091900 48%,#10052e71);pointer-events:none}
-#slate,#reader{position:absolute;left:5%;top:15%;text-shadow:.1em .12em #100c24;transform:skew(-7deg);line-height:1}
-#slate span,#reader span{display:inline-block;color:var(--ink);background:var(--aqua);text-shadow:none;font:900 .95em monospace;letter-spacing:.1em;padding:.35em .8em}
-#slate b{font:italic 1000 3.5em/.96 system-ui;letter-spacing:-.065em;display:block;text-shadow:.05em .05em var(--berry),.09em .09em var(--ink)}
-#reader{top:30%;background:#090921e8;padding:1em 1.4em;border-left:4px solid var(--berry);box-shadow:4px 5px #f51e5744}
-#reader span{background:none;color:#ff9ebe;padding:0}
-#reader strong{display:block;font:italic 1000 3.3em/1.16 system-ui;letter-spacing:-.025em}
-#reader small{margin:0;color:var(--acid);letter-spacing:.07em;font-size:.95em}
-#caption{position:absolute;bottom:0;left:4%;height:13%;max-width:73%;display:flex;align-items:center;font-size:1.16em;font-weight:650;letter-spacing:.01em}
-#caption:not(:empty):before{content:'МИРА';color:var(--aqua);font-style:italic;font-weight:1000;margin-right:1em}
-#skipOpening{position:absolute;right:3.2%;bottom:1.25%;height:10.5%;border:none;color:var(--acid);padding:0 1.25vw;
-    font:italic 900 1em system-ui;text-transform:uppercase}
-#continueOpening{position:absolute;z-index:1;top:50%;left:50%;transform:translate(-50%,-50%);background:var(--acid);color:var(--ink);
-    box-shadow:0 0 0 100vmax #07041c99;padding:4vh 5vw;font-size:1.35em}
-#shutter{position:absolute;inset:0;background:#070518;pointer-events:none}
+#coldOpen{position:absolute;inset:0;z-index:10;overflow:hidden;background:#0b071b;color:#fff4df}
+#comic{display:block;width:100%;height:90%}
+#comicBar{display:flex;align-items:center;gap:1.55vw;height:10%;padding:0 2.45vw;font:900 min(1.5vw,3.3vh) monospace}
+#comicBar button{height:100%;padding:0 1.5vw;border:0;border-radius:0;background:none;color:var(--acid);font:italic 950 1em system-ui;text-transform:uppercase}
+#comicBar button:active{color:var(--aqua)}
+#comicBar #pauseOpening{font:900 1.2em system-ui;color:var(--aqua);padding:0 2vw}
+#panels{display:flex;gap:.45vw;flex:1;transform:skewX(-19deg)}
+#panels i{background:#392949;height:1.1vh;flex:1}
+#panels i.read{background:#ff326c}
+#panels i.current{background:var(--acid)}
+#caption{position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%)}
+#comicBar #continueOpening{color:var(--ink);background:var(--acid);transform:skew(-6deg)}

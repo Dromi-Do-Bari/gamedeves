@@ -16,8 +16,13 @@ const cues=[
 function showCue(index){
     lesson.stage=index;
     if(index===4)soundFX('alert');
-    // Rapid gestures can finish the turn before the radio has time to speak.
-    if(index!==5 || !driveAudio?.voice || driveAudio.voice.end<=driveAudio.ctx.currentTime)say(prompts[index+3]);
+    // Show each step immediately. Let Mira finish, then speak only the latest cue.
+    const key=prompts[index+3],voice=driveAudio?.voice;
+    if(voice && voice.end>driveAudio.ctx.currentTime){
+        voice.node.onended=()=>{
+            if(lesson.active && !paused && lesson.stage===index && driveAudio.voice===voice && voice.key!==key)say(key);
+        };
+    }else say(key);
     document.body.dataset.step=index;
     const final=index===5;
     $('lessonName').textContent=final?'ГОТОВО  /  '+(lesson.completed?'ПРАКТИКА':'+40 КР.'):'МИРА　/　'+(index<0?'ПОЛЁТ':'ЗАНОС')+'　'+(index+4)+' ИЗ 8';

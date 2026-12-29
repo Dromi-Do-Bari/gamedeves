@@ -82,6 +82,7 @@ function stopSpeech(){
     const a=driveAudio;
     if(!a?.voice)return;
     const now=a.ctx.currentTime;
+    a.voice.node.onended=null;
     a.voice.level.setTargetAtTime(0,now,.009);a.voice.node.stop(now+.04);a.voice=null;
     a.duck.cancelScheduledValues(now);a.duck.setTargetAtTime(1,now,.15);
 }
@@ -92,7 +93,7 @@ function muteDrive(){
     driveAudio.next=0;
 }
 function playClip(key,level,seek=0){
-    if(!driveAudio || !broadcast || !enabled || document.hidden)return;
+    if(!driveAudio || !broadcast?.cuts[key] || !enabled || document.hidden)return;
     const {ctx,master}=driveAudio,now=ctx.currentTime;
     const [offset,length]=broadcast.cuts[key];
     if(seek>=length)return;
@@ -107,7 +108,7 @@ function say(key,seek=0){
     const voice=playClip(key,.94,seek);
     if(!voice)return;
     const a=driveAudio;
-    a.voice=voice;
+    voice.key=key;a.voice=voice;
     a.duck.setTargetAtTime(.32,a.ctx.currentTime,.035);
     a.duck.setTargetAtTime(1,voice.end,.23);
 }
@@ -136,12 +137,12 @@ function mixDrive(force=false,shot=null){
     if(a.rush){
         a.city.gain.setTargetAtTime(musicOn && !rush?(paused?.44:.32):0,now,.21);
         a.rush.gain.setTargetAtTime(musicOn && rush?.41:0,now,.21);
-        a.rain.gain.setTargetAtTime(paused?.085:climate.rainfall.value*.23,now,.26);
+        a.rain.gain.setTargetAtTime(shot?.17:paused?.085:climate.rainfall.value*.23,now,.26);
         a.fan.gain.setTargetAtTime(.11+load*.11,now,.08);
         a.fan.rate.setTargetAtTime(.65+v*.011+load*.13,now,.1);
     }
     a.master.gain.setTargetAtTime(.85,now,.035);
-    a.flight.setTargetAtTime(paused && !shot?0:1,now,.055);
+    a.flight.setTargetAtTime(paused && !rush?0:1,now,.055);
     function mix(channel,gain,hz){
         channel.gain.setTargetAtTime(gain,now,.08);channel.freq.setTargetAtTime(hz,now,.053);
     }
@@ -150,7 +151,7 @@ function mixDrive(force=false,shot=null){
     mix(a.wind,v*.00098,320+v*15);
     mix(a.slip,.14*motion.slide*clamp(Math.abs(motion.lateral)/20,0,1),700+v*33);
     const danger=shot?shot.danger:run?.active?clamp(1-run.gap/86,0,1):cityPatrol.target?clamp(1-cityPatrol.range/165,0,1):0;
-    mix(a.siren,danger*.043,645+Math.sin(time*6.7)*162);
+    mix(a.siren,danger*.043,645+Math.sin((shot?shot.t:time)*6.7)*162);
 }
 document.addEventListener('click',e=>{
     if(e.target.closest('button') && !paused)playClip('tap',.18);

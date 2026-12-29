@@ -70,11 +70,14 @@ h1,p{margin:0}p{line-height:1.8;color:#cedaf6}
             <button id="restartStory"><span aria-hidden="true">↺</span> Начать сюжет заново</button>
         </div>
     </nav>
+    <div id="titleTools">
+    <button id="readComic" hidden><span aria-hidden="true">▶︎</span> Комикс</button>
     <button id="titleSound" aria-label="Звук" aria-pressed="true" hidden>
         <svg viewBox="0 0 24 24"><path fill="currentColor" d="M2 9H6L12 4V20L6 15H2Z"/><path fill="none" stroke="currentColor" stroke-width="2" d="M15 8Q19 12 15 16M18 5Q25 12 18 19"/></svg>
         <span id="titleSoundText">Звук</span>
     </button>
-    <div id="titleBar"><span>НОЧНАЯ СМЕНА</span>V 0.20.0</div>
+    </div>
+    <div id="titleBar"><span>НОЧНАЯ СМЕНА</span>V 0.21.0</div>
 </main>
 <dialog id="restartDialog" aria-labelledby="restartHeading" aria-describedby="restartInfo">
     <small>FM 73.1　/　ЧУЖОЙ НОМЕР</small>
@@ -101,12 +104,16 @@ h1,p{margin:0}p{line-height:1.8;color:#cedaf6}
 </script>
 <canvas id="scene"></canvas><canvas id="hud"></canvas>
 <section id="coldOpen" aria-label="Вступительная сцена" hidden>
-    <div id="slate"><span id="slateLabel"></span><b id="slateTitle"></b></div>
-    <div id="reader" hidden><span>ФИНИШ　/　02:17</span><strong>V–731</strong><small>ШТРАФ НАЗНАЧЕН</small></div>
-    <div id="caption"></div>
-    <button id="skipOpening">Пропустить »</button>
-    <button id="continueOpening" hidden>Продолжить　▶</button>
-    <div id="shutter"></div>
+    <canvas id="comic" aria-label="Двойник. Вступительный комикс"></canvas>
+    <img id="studioSheet" src="comic/studio.webp" hidden alt="">
+    <img id="docksSheet" src="comic/docks.webp" hidden alt="">
+    <div id="comicBar">
+        <button id="pauseOpening" aria-label="Пауза">II</button>
+        <button id="continueOpening" hidden>Продолжить »</button>
+        <span id="folio"></span><div id="panels" aria-hidden="true"></div>
+        <button id="skipOpening">Пропустить »</button>
+    </div>
+    <div id="caption" aria-live="polite"></div>
 </section>
 <header><div><button id="air"><small id="frequency">◖  ЭФИР　73.1</small><b id="district"></b></button></div>
 <div id="signal"><small id="waveLabel"></small><span id="waveStatus"></span></div><div id="actions"><button id="races">ГОНКИ</button><button id="dispatch">ГАРАЖ</button><button id="backView" aria-label="Смотреть назад">НАЗАД</button><button id="pause" aria-label="Пауза">II</button></div></header>

@@ -232,7 +232,15 @@ function buildCar(body=1,distant=false,mid=false){
                     city=mix(city,city*vec3(.31,.44,.67)+vec3(.11,.34,.45)*(1.-smoothstep(.7,1.4,abs(mod(q.y,13.)-6.5))),mask);
                 }
                 env=mix(env,city,.25+.39*rainfall);
-                c+=env*(.22+.25*edge+.09*rainfall);
+                c+=env*(.19+.23*edge+.09*rainfall);
+                #ifdef PILOT
+                // Reflected signage runs across the curved panels with the actual flight.
+                float band=abs(fract(dot(p.xz+r.xz*12.,vec2(.014,.019))+r.y*.42)-.5);
+                vec3 panel=mix(vec3(1.,.095,.27),vec3(.035,.91,1.),step(0.,body.x));
+                float spec=1.-smoothstep(.016,.09,band);
+                c+=panel*(.59*spec+.19*(1.-smoothstep(.0,.26,band)))*max(.0,normal.y+.18);
+                c+=vec3(.8,.95,1.)*spec*spec*.21;
+                #endif
                 if(mode>.5)c=env*.59+vec3(.22,.38,.51)*step(.31,r.y);
                 // Opposite edges catch different banks of neon signs.
                 vec3 strip=mix(vec3(1.,.14,.36),vec3(.09,.94,1.),step(0.,r.x));
@@ -274,8 +282,9 @@ for(const side of [-1,1]){
         vertexShader:`varying vec2 v;void main(){v=uv;gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.);}`,
         fragmentShader:`uniform float power,clock; varying vec2 v;
         void main(){
-            float flicker=.86+.14*sin(clock*34.-v.y*18.);
-            gl_FragColor=vec4(.15,.83,1.,(.27+.6*power)*pow(1.-v.y,2.)*flicker);
+            float flicker=.89+.11*sin(clock*26.-v.y*16.);
+            vec3 exhaust=mix(vec3(.53,1.,1.),vec3(.015,.38,1.),smoothstep(.04,.62,v.y));
+            gl_FragColor=vec4(exhaust,(.18+.68*power)*(1.-v.y)*flicker);
             #include <colorspace_fragment>
         }`
     }));
@@ -304,7 +313,7 @@ const wakeLight=new T.Mesh(lampsGeo,new T.ShaderMaterial({
         offset=uv;stopLight=1.-step(.1,abs(position.x));
         vec4 mv=modelViewMatrix*vec4(position,1.);
         face=smoothstep(.03,.85,dot(normalize(-mv.xyz),normalize(modelViewMatrix[2].xyz)));
-        mv.xy+=offset*mix(vec2(1.09,.78),vec2(1.93,.48),stopLight);
+        mv.xy+=offset*mix(vec2(1.41,.84),vec2(2.36,.51),stopLight);
         gl_Position=projectionMatrix*mv;
     }`,
     fragmentShader:`
@@ -312,9 +321,10 @@ const wakeLight=new T.Mesh(lampsGeo,new T.ShaderMaterial({
     varying float stopLight,face;varying vec2 offset;
     void main(){
         float d=dot(offset,offset);
-        float beam=exp(-d*5.)+.43*exp(-offset.y*offset.y*320.-d*3.);
-        vec3 col=mix(vec3(.035,.48,.915)*(.16+.48*power),
-            vec3(1.,.026,.008)*(.31+.39*braking),stopLight);
+        float beam=exp(-d*5.2)+.71*exp(-offset.y*offset.y*360.-d*2.4);
+        beam+=.25*max(0.,1.-d)*max(0.,1.-abs(offset.x+offset.y)*13.);
+        vec3 col=mix(vec3(.017,.49,1.)*(.22+.48*power),
+            vec3(1.,.008,.038)*(.45+.51*braking),stopLight);
         gl_FragColor=vec4(col,beam*face);
     }`
 }));
@@ -344,7 +354,7 @@ function followCamera(delta){
     craft.rotation.set(motion.nose, -heading, motion.bank,'YXZ');
     craft.material.uniforms.power.value=power;
     for(const plume of plumes){
-        plume.scale.y=.25+power*(1.9+.08*Math.sin(time*35));
+        plume.scale.y=.25+power*(2.45+.08*Math.sin(time*35));
         plume.position.z=3.28+plume.scale.y*.5;
     }
     craft.material.uniforms.braking.value=(pedals.has('brake')||keys.KeyS)?1:0;

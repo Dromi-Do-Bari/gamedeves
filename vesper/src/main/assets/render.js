@@ -79,21 +79,26 @@ const resolveEdges=pass(`
     vec3 nw=texture2D(source,vec2(lo.x,up.y)).rgb,se=texture2D(source,vec2(up.x,lo.y)).rgb;
     vec3 surround=(ne+sw+nw+se)*.25;
     // Ink the dark side of hard edges. Keep the centre of signs luminous.
-    float outline=smoothstep(.07,.38,dot(surround-c,luma));
-    c=mix(c,surround,.19)*(1.-outline*.61);
+    float ink=dot(surround-c,luma);
+    float outline=smoothstep(.045,.31,ink);
+    // Recover small coloured lights from the four existing antialiasing taps.
+    vec3 peak=max(max(ne,sw),max(nw,se));
+    vec3 bleed=max(peak-.54,vec3(0.));
+    c=mix(c,surround,.14)*(1.-outline*.69);
+    c+=bleed*.098+max(c-surround,vec3(0.))*.115;
     ${diffusion}
     c=sqrt(max(c,vec3(0.)))+bead*vec3(.8,1.3,1.6);
     float value=dot(c,luma);
-    vec3 violet=vec3(.06,.018,.115);
-    c=mix(vec3(value),c,1.31)*vec3(1.05,.99,1.03);
-    c=(c-.18)*1.12+.18+violet*(1.-smoothstep(.0,.47,value));
+    vec3 violet=vec3(.063,.012,.114);
+    c=mix(vec3(value),c,1.25)*vec3(1.075,1.,1.015);
+    c=(c-.22)*1.16+.22+violet*(1.-smoothstep(.0,.47,value));
     c+=vec3(.085,.009,-.038)*smoothstep(.32,.78,value);
     // Tiny, screen-locked print dots break up the steps in the deep gradients.
     vec2 dotCell=mod(floor(gl_FragCoord.xy),2.);
     float tint=dot(dotCell,vec2(.5,.75))-dotCell.x*dotCell.y;
     c=mix(c,floor(c*16.+.26+.56*tint)/16.,.58);
     vec2 ray=v-.5;
-    c*=1.04-.36*dot(ray,ray);
+    c*=1.045-.41*dot(ray,ray);
     if(rush>.02){
         float line=atan(ray.y,ray.x)*29.;
         float seed=fract(floor(line)*.38197);
@@ -204,7 +209,7 @@ function discardDepth(){
 }
 function renderCity(dt){
     forecast(dt);
-    const rush=run || opening.active?0:clamp((groundSpeed()-49)/110+(motion.burst>0?.62:0)+motion.slide*.12,0,1);
+    const rush=run?0:clamp((groundSpeed()-49)/110+(motion.burst>0?.62:0)+motion.slide*.12,0,1);
     const amount=resolveEdges.uniforms.rush;
     amount.value=damp(amount.value,rush,9,dt);
     packCity();exposeSun(dt);

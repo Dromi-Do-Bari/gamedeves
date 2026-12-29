@@ -154,7 +154,7 @@ function cityTile(i,j){
             const y=h*.58,az=z+side*(d*.5+.8);
             box(x,y,az,31,16,1,0x091323);
             box(x,y-8,az,31,.32,1.25,col);
-            box(x,y,az+side*.53,30,15,.04,0,4+Math.floor(rand(9)*4));
+            box(x,y,az+side*.53,30,15,.04,0,4+Math.floor(rand(9)*8));
         }
         shell=fullBlock.count;
         // Edge lights mark the physical limits of the corner and bridge.

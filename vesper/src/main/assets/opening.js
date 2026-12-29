@@ -1,233 +1,204 @@
-// The prologue has its own shot clock. Keep the pilot, the flight simulation,
-// the pursuit AI and the autosave parked throughout the sequence.
+// Eight ink panels. The story clock owns dialogue, lettering and cuts.
+// No changes to the pilot, world, weather, WebGL camera or pursuit simulation.
 const opening=(()=>{
-    const layer=$('coldOpen'),rig=new T.Group(),target=new T.Vector3();
-    const length=14.5,finishZ=-185,level=56;
-    let active=false,held=false,elapsed=0,fromMenu=false,home=null;
-    let arch,hangar,double,patrol,scanner,flash,jets;
-    const profile={v:0,load:0,danger:0,rush:false};
-    const labels=[
-        ['02:17　/　СЕКТОР 03','ВЕРФИ'],
-        ['73.1 FM　/　СТУДИЯ МИРЫ','АНГАР 07']
+    const layer=$('coldOpen'),canvas=$('comic'),pen=canvas.getContext('2d',{alpha:false});
+    const studio=$('studioSheet'),docks=$('docksSheet');
+    const ink='#0b071b',paper='#fff7e2',acid='#eeff42',rose='#ff2866',ice='#6cfff0';
+    const cuts=[0,2.1,4.52,6.79,8.48,9.95,12.58,16.25,20.2];
+    const lines=[
+        [.33,'fm','Ещё не спишь? Это Мира. Семьдесят три и один.'],
+        [4.67,'rush','Ух ты… Как он уходит!'],
+        [9.58,'number','Погоди… Это же твой номер!'],
+        [12.87,'window','А я смотрю в окно… Ты ведь здесь.'],
+        [16.68,'promise','Тише. Я тебя не выдам.']
     ];
-    // Paint the physical sign, scan bars and two matching registrations once.
-    // These are world-space meshes, so the lens can pass under the finish line.
-    function lettering(parent,text,w,h,y,z,color,base){
-        const board=document.createElement('canvas');
-        board.width=512;board.height=Math.round(512*h/w);
-        const pen=board.getContext('2d');
-        pen.fillStyle=base;pen.fillRect(0,0,board.width,board.height);
-        pen.fillStyle=color;pen.textAlign='center';pen.textBaseline='middle';
-        pen.font='italic 1000 '+Math.round(board.height*.93)+'px system-ui';
-        pen.fillText(text,256,board.height*.46,482);
-        const map=new T.CanvasTexture(board);
-        map.colorSpace=T.SRGBColorSpace;
-        const sign=new T.Mesh(new T.PlaneGeometry(w,h),new T.MeshBasicMaterial({map}));
-        sign.position.set(0,y,z);parent.add(sign);
-        return sign;
+    const bars=cuts.slice(1).map(()=>$('panels').appendChild(document.createElement('i')));
+    let active=false,held=false,elapsed=0,fromMenu=false,preview=false,page=-1;
+    const profile={v:0,load:0,danger:0,rush:false,t:0};
+    // Draw once per reveal, including when a tablet changes its viewport.
+    // The full-resolution sheet stays a single decoded image. Frames are cropped
+    // directly to the polygon in the page, without warping the art.
+    let W,H,unit,lastBeat;
+    function path(points){
+        pen.beginPath();
+        for(let i=0;i<points.length;i+=2)pen.lineTo(points[i]*W,points[i+1]*H);
+        pen.closePath();
     }
-    function props(parent,build){
-        const parts=[];
-        build((x,y,z,w,h,d,c,roll=0)=>parts.push([x,y,z,w,h,d,c,roll]));
-        const mesh=new T.InstancedMesh(new T.BoxGeometry(),new T.MeshBasicMaterial(),parts.length);
-        const item=new T.Object3D(),color=new T.Color();
-        parts.forEach(([x,y,z,w,h,d,c,roll],i)=>{
-            item.position.set(x,y,z);item.scale.set(w,h,d);item.rotation.z=roll;item.updateMatrix();
-            mesh.setMatrixAt(i,item.matrix);mesh.setColorAt(i,color.setHex(c));
-        });
-        parent.add(mesh);
+    function panel(sheet,cell,box=[0,0,1,1],shape=null,focus=.5,zoom=1){
+        if(!sheet.naturalWidth)return;
+        const [left,top,w,h]=box;
+        const sx=sheet.naturalWidth/2,sy=sheet.naturalHeight/2;
+        const sw=sx-10,sh=sy-10,k=zoom*Math.max(W*w/sw,H*h/sh);
+        const x=W*left+(W*w-sw*k)*focus,y=H*top+(H*h-sh*k)*.5;
+        pen.save();
+        path(shape || [left,top,left+w,top,left+w,top+h,left,top+h]);
+        pen.clip();
+        pen.drawImage(sheet,(cell%2)*sx+5,(cell>>1)*sy+5,sw,sh,x,y,sw*k,sh*k);
+        if(sheet===docks && cell===3){
+            pen.fillStyle=ink;pen.textAlign='center';pen.textBaseline='middle';
+            pen.font='1000 '+(k*31)+'px system-ui';
+            pen.fillText('V–731',x+444*k,y+241*k,113*k);
+        }
+        pen.restore();
     }
-    function build(){
-        scene.add(rig);
-        const dark=0x100f27,steel=0x302a48,cyan=0x53fff2,red=0xff2866,gold=0xfaff52;
-        arch=new T.Group();arch.position.set(0,level,finishZ);rig.add(arch);
-        props(arch,box=>{
-            for(const s of [-1,1]){
-                const x=s*10;
-                box(x,0,0,1.1,21,2.1,dark);
-                box(x-s*.6,0,0,.2,21,2.2,cyan);
-                box(x,0,1.08,.32,20,.12,red);
-                box(s*8.15,5.1,0,.55,5.1,1.6,steel,-s*.7);
-                for(let j=0;j<9;j++)box(x,j*2.35-9,1.17,.82,.22,.2,cyan,s*.47);
-                for(let i=0;i<17;i++){
-                    const z=i*11;
-                    box(s*9.25,-2.55,z,.15,.13,7.6,i%3?cyan:red);
-                    box(s*9.25,-2.4,z,.3,.85,.39,steel);
-                }
-            }
-            box(0,7.45,0,21,3.8,2,dark);
-            box(0,9.42,0,21,.18,2.1,red);
-            box(0,5.52,0,21,.16,2.1,gold);
-            for(let i=0;i<28;i++)box((i-13.5)*.75,6+.67*(i%2),1.04,.75,.66,.12,0xfffcf6);
-        });
-        lettering(arch,'В Е Р Ф И    /    Ф И Н И Ш',18,1.8,8.15,1.1,'#ecff57','#150d2a');
-        scanner=new T.Mesh(new T.PlaneGeometry(19,15),new T.MeshBasicMaterial({
-            transparent:true,depthWrite:false,blending:T.AdditiveBlending,color:0xff3279
-        }));
-        scanner.position.y=-2;arch.add(scanner);
-        double=craft.clone();jets=double.children.slice(0,2);
-        double.geometry=hulls[1];
-        double.material=new T.ShaderMaterial({
-            uniforms:{...wetUniforms,livery:{value:new T.Vector3(2.5,.075,.29)},power:{value:1.38},braking:{value:0}},
-            vertexShader:craft.material.vertexShader,fragmentShader:craft.material.fragmentShader
-        });
-        // Handle the central third jet separately from the two factory nozzles.
-        props(double,box=>{
-            box(0,1.21,2.6,4.78,.11,.58,dark);
-            box(0,1.28,2.74,4.85,.055,.23,red);
-            for(const s of [-1,1]){
-                box(s*1.52,.83,2.53,.1,1.04,.56,steel,s*.28);
-                box(s*2.32,1.24,2.5,.13,.55,1.03,gold);
-            }
-            box(0,-.52,3.25,.84,.68,1.06,dark);
-            box(0,-.52,3.81,.61,.43,.13,red);
-            box(0,-.52,3.93,.36,.25,.44,0xfff8ba);
-        });
-        flash=plumes[0].clone();flash.position.set(0,-.52,4.7);double.add(flash);
-        lettering(double,'V–731',1.14,.36,.1,3.78,'#150929','#ffff91');
-        rig.add(double);
-        patrol=[cruiser.clone(),cruiser.clone()];rig.add(...patrol);
-        hangar=new T.Group();hangar.position.set(0,70,-58);rig.add(hangar);
-        props(hangar,box=>{
-            box(0,-1.7,0,20,1.2,19,dark);
-            for(let i=-5;i<=5;i++)box(i*1.7,-1.09,0,1.63,.1,18.86,steel);
-            for(const s of [-1,1]){
-                box(s*3.1,-1.02,0,.09,.04,18.9,gold);
-                box(s*9.8,-1.1,0,.21,.23,19,cyan);
-                for(let j=-4;j<=4;j++)box(s*4,-1,j*2,1.45,.06,.26,cyan);
-                box(s*8.25,2.1,-8.2,.88,7,1,dark);
-                box(s*7.78,2.1,-8.2,.11,6.65,1.1,red);
-                box(s*6.8,-.52,-8,1.87,1.17,1.5,0x453445);
-                box(s*6.8,.12,-8,1.87,.1,1.5,gold);
-            }
-            box(0,5.9,-8.2,17.4,.74,1.2,dark);
-            box(0,5.46,-8.2,16,.09,1.13,cyan);
-        });
-        lettering(hangar,' 73.1   //   ON AIR ',8,1.23,5.93,-7.55,'#ff4979','#100920');
-        // Hang the matching plate above the parked craft's central diffuser.
-        lettering(hangar,'V–731',.99,.29,.12,3.12,'#150929','#ffff91');
+    function label(x,y,txt,size,bg=acid,color=ink,angle=-.035){
+        pen.save();pen.translate(W*x,H*y);pen.rotate(angle);pen.transform(1,0,-.12,1,0,0);
+        const em=unit*size;
+        pen.font='italic 1000 '+em+'px system-ui';pen.textBaseline='middle';
+        const length=pen.measureText(txt).width+.94*em;
+        pen.fillStyle=ink;pen.fillRect(-.11*em,-.1*em,length+.23*em,em*1.72);
+        pen.fillStyle=rose;pen.fillRect(.12*em,.15*em,length,em*1.45);
+        pen.fillStyle=bg;pen.fillRect(0,0,length,em*1.45);
+        pen.fillStyle=color;pen.fillText(txt,em*.42,em*.705);
+        pen.restore();
     }
-    function start(menu=false){
+    function bubble(x,y,words,tail=1,scale=1){
+        const em=unit*25*scale;
+        pen.save();pen.translate(x*W,y*H);pen.rotate(tail*.023);
+        pen.font='italic 900 '+em+'px system-ui';pen.textAlign='center';pen.textBaseline='middle';
+        const rx=Math.max(...words.map(s=>pen.measureText(s).width))*.59+em*.85;
+        const ry=em*(.63+.69*words.length);
+        pen.beginPath();pen.ellipse(0,0,rx,ry,0,0,2*Math.PI);
+        pen.lineWidth=em*.28;pen.strokeStyle=ink;pen.stroke();
+        pen.fillStyle=paper;pen.fill();
+        if(tail){
+            pen.beginPath();pen.moveTo(tail*rx*.84,-ry*.44);
+            pen.lineTo(tail*(rx+1.43*em),-ry*.68);
+            pen.lineTo(tail*rx*.81,ry*.08);
+            pen.lineJoin='round';pen.stroke();pen.fill();
+        }
+        pen.fillStyle=ink;
+        words.forEach((s,i)=>pen.fillText(s,0,(i-(words.length-1)*.5)*em*1.17));
+        pen.restore();
+    }
+    function divide(ax,ay,bx,by){
+        pen.beginPath();pen.moveTo(ax*W,ay*H);pen.lineTo(bx*W,by*H);
+        pen.lineWidth=unit*16;pen.strokeStyle=ink;pen.stroke();
+        pen.lineWidth=unit*5;pen.strokeStyle=paper;pen.stroke();
+    }
+    function paint(force=false){
+        const t=elapsed,index=cuts.findIndex(end=>end>t)-1;
+        const beat=[1.61,5.84,7.63,9.5,10.5,14.61,17.92].filter(x=>x<=t).length;
+        if(!force && page===index && lastBeat===beat)return;
+        page=index;lastBeat=beat;
+        W=canvas.width;H=canvas.height;unit=Math.min(W/1000,H/444);
+        bars.forEach((p,i)=>p.className=i<page?'read':i===page?'current':'');
+        $('folio').textContent='0'+(page+1)+' / 08';
+        const context=['Ночной эфир','Верфи','Погоня','Финиш','Штраф. V–731','Мира','Ангар 07','Двойник'];
+        const line=lines[[0,0,1,1,-1,2,3,4][page]];
+        $('caption').textContent=context[page]+(line?' · '+line[2]:'');
+        pen.fillStyle=ink;pen.fillRect(0,0,W,H);
+        switch(page){
+        case 0:
+            panel(studio,0);
+            label(.048,.09,'В ЭФИРЕ   /   73.1 FM',21,rose,paper);
+            bubble(.239,.63,t<1.61?['Ещё не спишь?']:['Ещё не спишь?','Это Мира.']);
+            break;
+        case 1:
+            panel(studio,0,[0,0,.4,1],[0,0,.4,0,.32,1,0,1],.8);
+            panel(docks,0,[.32,0,.68,1],[.4,0,1,0,1,1,.32,1],.87);
+            divide(.4,0,.32,1);
+            label(.478,.09,'02:17   /   ВЕРФИ',24);
+            bubble(.221,.77,['Семьдесят три','и один.'],-1,.87);
+            break;
+        case 2:
+            panel(docks,1);
+            label(.052,.09,'ВЖЖУХ!',43,acid,ink,-.094);
+            bubble(.787,.743,t<5.84?['Ух ты…']:['Ух ты…','Как он уходит!'],-1,.97);
+            break;
+        case 3:
+            panel(docks,2);
+            label(.04,.77,'ФИНИШ',32,ice);
+            if(t<7.63)bubble(.797,.755,['Как он уходит!'],-1,.97);
+            if(t>=7.63){
+                panel(docks,1,[.65,0,.35,1],[.77,0,1,0,1,1,.65,1],.92,1.08);
+                divide(.77,0,.65,1);
+            }
+            break;
+        case 4:
+            panel(docks,3);
+            label(.058,.118,'КАМЕРА   /   03',21,ice);
+            if(t>=9.5)label(.6,.764,'ШТРАФ НАЗНАЧЕН',27,rose,paper);
+            break;
+        case 5:
+            panel(studio,1,[0,0,1,.57],[0,0,1,0,1,.45,0,.57]);
+            panel(docks,3,[0,.45,1,.55],[0,.57,1,.45,1,1,0,1],.5,1.22);
+            divide(0,.57,1,.45);
+            bubble(.19,.616,['Погоди…'],1);
+            if(t>=10.5)label(.603,.745,'ЭТО ЖЕ ТВОЙ НОМЕР!',24,acid,ink,-.065);
+            break;
+        case 6:
+            panel(studio,2,undefined,null,.6);
+            label(.655,.1,'АНГАР 07',28,ice);
+            bubble(.254,.753,['А я смотрю в окно…'],-1,.9);
+            if(t>=14.61)bubble(.737,.838,['Ты ведь здесь.'],-1,.93);
+            break;
+        case 7:
+            panel(studio,3,undefined,null,.51);
+            label(.039,.075,'ЧУЖОЙ НОМЕР   /   ПРОЛОГ',17,ice);
+            label(.042,.156,'ДВОЙНИК',45);
+            bubble(.807,.367,t<17.92?['Тише…']:['Тише…','Я тебя не выдам.'],-1,.94);
+            break;
+        }
+    }
+    function fit(){
+        if(!active)return;
+        const ratio=Math.min(2,devicePixelRatio,1600/canvas.clientWidth);
+        canvas.width=Math.round(canvas.clientWidth*ratio);canvas.height=Math.round(canvas.clientHeight*ratio);
+        paint(true);
+    }
+    function start(menu=false,watch=false){
         if(active || run || radio.home || lesson.active || cityPatrol.target)return;
-        if(!rig.parent)build();
-        home={time,weather,seed,rainWind,fov:camera.fov,rush:resolveEdges.uniforms.rush.value,
-            brightness:wetUniforms.clearSun.value,exposed};
-        fromMenu=menu;active=true;held=false;elapsed=0;
+        active=true;held=false;elapsed=0;fromMenu=menu;preview=watch;
         paused=true;release();stopSpeech();resetPacing();
         document.body.classList.add('paused');
         $('menu').hidden=$('notice').hidden=$('continueOpening').hidden=true;
-        layer.hidden=false;$('shutter').style.opacity=1;
+        $('pauseOpening').hidden=false;layer.hidden=false;$('skipOpening').textContent=watch?'К меню ×':'Пропустить »';
         $('skipOpening').focus({preventScroll:true});
-        seed=731;time=0;weather=3;forecast(0,true);
-        generate(0,-2);updateLights();
-        cell='';patrolRoot.visible=effectsRoot.visible=false;
-        rig.visible=true;rig.add(strobes);
-        prev=performance.now();
+        fit();prev=performance.now();
     }
     function pause(){
         if(!active || held)return;
-        held=true;muteDrive();resetPacing();$('continueOpening').hidden=false;
+        held=true;$('pauseOpening').hidden=true;muteDrive();resetPacing();$('continueOpening').hidden=false;
         $('continueOpening').focus({preventScroll:true});
     }
     function resume(){
         if(!active || !held)return;
         held=false;prev=performance.now();resetPacing();
-        $('continueOpening').hidden=true;unlockDrive();
-        if(elapsed>=.36 && elapsed<4.53)say('fm',elapsed-.36);
-        if(elapsed>=7.32 && elapsed<13.01)say('first',elapsed-7.32);
+        $('continueOpening').hidden=true;$('pauseOpening').hidden=false;unlockDrive();
+        const line=lines.filter(([start])=>start<=elapsed).pop();
+        if(line)say(line[1],elapsed-line[0]);
     }
     function finish(skipped=true){
         if(!active)return;
-        active=held=false;rig.visible=false;layer.hidden=true;stopSpeech();
-        patrolRoot.add(strobes);strobes.count=0;patrolLight(null);
-        ({seed,time,weather,rainWind,exposed}=home);
-        camera.fov=home.fov;camera.updateProjectionMatrix();followSnap=true;
-        resolveEdges.uniforms.rush.value=home.rush;wetUniforms.clearSun.value=home.brightness;
-        forecast(0,true);cell='';updateDistrict();
+        active=held=false;layer.hidden=true;stopSpeech();
+        canvas.width=canvas.height=1;
+        if(preview){openTitle();return}
         career.prologue=1;save();
         if(!fromMenu)resumeFlight();
         radio.open('',true,skipped?'first':'check');
     }
-    function aim(x,y,z,at,dx,dy,dz,lens,roll){
-        camera.position.set(x,y,z);
-        target.set(at.x+dx,at.y+dy,at.z+dz);
-        camera.lookAt(target);camera.rotateZ(roll);
-        camera.fov=lens;camera.updateProjectionMatrix();sky.position.copy(camera.position);
-    }
-    function compose(t){
-        const parked=t>=10.47;
-        const u=Math.min(t,7.18),z=finishZ+(7.18-u)*38-10*(Math.max(0,u-5.12)**2-2.06**2)
-            -Math.max(0,t-7.18)*15;
-        const x=1.9*Math.sin(.94*t),y=level+.48*Math.cos(t*1.7);
-        craft.visible=hangar.visible=parked;
-        double.visible=arch.visible=!parked;
-        const power=parked?.12:t<5.12?.86:1.55;
-        craft.material.uniforms.power.value=power;craft.material.uniforms.braking.value=0;
-        for(const plume of jets){
-            plume.scale.y=power*(1.9+.08*Math.sin(time*35));
-            plume.position.z=3.28+plume.scale.y*.5;
-        }
-        flash.scale.y=power*2.3;flash.position.z=3.96+flash.scale.y*.5;
-        double.position.set(x,y,z);double.rotation.set(.019*Math.sin(t*1.7),.048*Math.cos(t*.94),-.15*Math.sin(t*.94),'YXZ');
-        scanner.material.opacity=.06+.52*Math.exp(-((t-7.18)**2)*75);
-        for(let i=0;i<2;i++){
-            const unit=patrol[i],s=i?1:-1;
-            unit.visible=!parked;
-            unit.position.set(x+s*(4.6+.7*Math.sin(t*2)),y+.8+Math.sin(2*t+i),z+9+4*i+Math.max(0,t-5)*4);
-            unit.rotation.set(.04,-s*.04,s*.095*Math.cos(t*2),'YXZ');
-        }
-        patrolLight(patrol[0]);strobes.count=0;
-        if(!parked){
-            for(const unit of patrol)addStrobes(unit,false);
-            uploadPrefix(strobes.instanceMatrix,strobes.count);uploadPrefix(strobes.instanceColor,strobes.count);
-        }
-        profile.rush=!parked;profile.load=power;profile.v=parked?0:t>=7.18?15:38+Math.max(0,u-5.12)*20;
-        profile.danger=parked?0:t<3?.28:t<7.3?.74:.18;
-        if(t<3.12){
-            aim(-10+2.7*t,y+35-9*t,z+38-5*t,double.position,0,0,-12,56,-.11+.03*t);
-        }else if(t<5.12){
-            const q=(t-3.12)/2;
-            aim(x+5.9-3.3*q,y+.12+.72*q,z-4.9-3*q,double.position,.75,.05,1,39-.8*q,.083);
-        }else if(t<7.53){
-            const q=(t-5.12)/2.41;
-            aim(x-2+2*q,y+1.25+.8*q,z+6.6+5*q,double.position,0,.66,-4,52+16*q,-.09+.15*q);
-        }else if(!parked){
-            const q=(t-7.53)/2.94;
-            aim(x+3.45-2.4*q,y+.55+.13*q,z+6.9-.76*q,double.position,-1.15,.18,1.1,36+3*q,-.05);
-        }else{
-            const q=(t-10.47)/(length-10.47),a=-.05-.97*q;
-            craft.position.copy(hangar.position);craft.position.y+=Math.sin(t*3)*.06;
-            craft.rotation.set(0,0,0);
-            for(const plume of plumes){plume.scale.y=.25;plume.position.z=3.4}
-            const r=6.5+4.4*q;
-            aim(Math.sin(a)*r,70.6+2.15*q,-58+Math.cos(a)*r,hangar.position,-.3,0,1.8-2*q,38+5*q,.035-.065*q);
-        }
-    }
-    function overlay(t){
-        const dock=t>=10.47,words=labels[+dock];
-        $('slate').hidden=t>2.9 && t<11.38;
-        instrument('slateLabel',words[0]);instrument('slateTitle',words[1]);
-        $('reader').hidden=t<7.66 || dock;
-        instrument('caption',t<.36?'':t<3.1?'Ты на волне семьдесят три и один.':t<4.53?'У микрофона Мира.':
-            t<7.32?'':t<10.55?'Только что на Верфях финишировал твой борт.':t<13.01?'Вот только я вижу тебя из окна.':'');
-        const fade=clamp(Math.max(1-t/.48,1-(length-t)/.55),0,1);
-        $('shutter').style.opacity=fade;
-    }
-    function frame(delta){
-        const dt=clamp(delta,0,.12),last=elapsed;
-        elapsed+=dt;
-        if(elapsed>=length){finish(false);return}
-        time=elapsed;
-        compose(elapsed);overlay(elapsed);
+    function frame(dt){
+        const last=elapsed;
+        elapsed+=clamp(dt,0,.25);
+        if(elapsed>=cuts[cuts.length-1]){finish(false);return}
+        paint();
+        const t=profile.t=elapsed;
+        profile.rush=t>2.1 && t<10;
+        profile.v=profile.rush?t<6.79?42:77:0;
+        profile.load=profile.rush?.91:0;profile.danger=profile.rush?.7:0;
         mixDrive(false,profile);
-        if(last<.36 && elapsed>=.36)say('fm');
-        if(last<5.12 && elapsed>=5.12)soundFX('boost');
-        if(last<7.18 && elapsed>=7.18)soundFX('gate');
-        if(last<7.32 && elapsed>=7.32)say('first');
-        if(last<10.47 && elapsed>=10.47)playClip('tune',.14);
-        vehicles();renderCity(dt);
+        for(const [start,key] of lines)if(last<start && t>=start)say(key,t-start);
+        if(last<4.52 && t>=4.52)playClip('jet',.13);
+        if(last<7.63 && t>=7.63)playClip('jet',.29);
+        if(last<8.48 && t>=8.48)soundFX('gate');
+        if(last<9.5 && t>=9.5)playClip('tune',.15);
     }
+    window.addEventListener('resize',fit);
+    for(const image of [studio,docks])image.addEventListener('load',fit);
     $('skipOpening').onclick=()=>finish();
+    $('pauseOpening').onclick=pause;
     $('continueOpening').onclick=resume;
-    return {get active(){return active},get held(){return held},get elapsed(){return elapsed},get speed(){return profile.v},start,pause,resume,finish,frame};
+    return {get active(){return active},get held(){return held},get elapsed(){return elapsed},get page(){return page},
+        start,pause,resume,finish,frame};
 })();

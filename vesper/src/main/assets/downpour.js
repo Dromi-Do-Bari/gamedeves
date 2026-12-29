@@ -41,9 +41,9 @@ const rain=new T.Mesh(rainGeo,new T.ShaderMaterial({
         gl_Position=vertex;
         uv0=position.xy;
         float brightness=pow(max(0.,dot(offset/dist,solar)),12.)*daylight*(1.-storm);
-        alpha=(1.-smoothstep(.15,.5,dist/box))*smoothstep(.8,2.,dist)*(.16+.48*rainfall)*(.65+.35*drop.w);
+        alpha=(1.-smoothstep(.15,.5,dist/box))*smoothstep(.8,2.,dist)*(.17+.62*rainfall)*(.65+.35*drop.w);
         vec3 lamp=sirenPos-cameraPosition-offset;
-        color0=mix(vec3(.27,.46,.74),vec3(1.,.61,.3),brightness);
+        color0=mix(vec3(.35,.52,.86),vec3(1.,.61,.3),brightness);
         color0+=sirenTint*1.35/(1.+.007*dot(lamp,lamp));
     }`,
     fragmentShader:`
@@ -63,8 +63,7 @@ function updateRain(dt=0){
     rainWind+=dt*storm;
     u.wind.value.set(1+4*storm+.7*Math.sin(time*.65),.8+2*storm);
     u.pixel.value.set(2/colorFrame.viewport.z,2/colorFrame.viewport.w);
-    if(opening.active)u.motionBlur.value.set(0,0,-opening.speed);
-    else if(observing)u.motionBlur.value.set(0,0,0);
+    if(observing)u.motionBlur.value.set(0,0,0);
     else{
         const s=Math.sin(yaw),c=Math.cos(yaw);
         u.motionBlur.value.set(speed*s+motion.lateral*c,motion.vertical,-speed*c+motion.lateral*s);

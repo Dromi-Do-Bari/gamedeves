@@ -17,7 +17,7 @@ Two additional [Poly Haven CC0](https://polyhaven.com/license) panoramas supply 
 - [Industrial Sunset (Pure Sky)](https://polyhaven.com/a/industrial_sunset_puresky) by Sergej Majboroda and Jarod Guest. The game uses a 3072 × 900 sky crop of the 4K panorama.
 - [Shanghai Bund](https://polyhaven.com/a/shanghai_bund) by Greg Zaal. The game uses the 2K panorama as an environment map.
 
-The shopfronts, architectural surfaces and billboard illustrations are original game texture sheets generated with OpenAI image generation. They are applied to the three-dimensional scene at runtime. The five embedded JPEGs in `src/main/assets/art/` load without a network request. Each file calls `cityMap(key, dataURL)`. The rows of `arcade` are individual storefronts. The four quadrants of `towers` contain office windows, apartment balconies, machinery and cladding. Each quadrant of `neon` contains an advertisement.
+The shopfronts, architectural surfaces and billboard illustrations are original game texture sheets generated with OpenAI image generation. They are applied to the three-dimensional scene at runtime. The five embedded texture sheets in `src/main/assets/art/` load without a network request. Each file calls `cityMap(key, dataURL)`. The rows of `arcade` are individual storefronts. The four quadrants of `towers` contain office windows, apartment balconies, machinery and cladding. Each quadrant of `neon` contains an advertisement.
 
 ## FM 73.1 · 0.18.0
 
@@ -28,3 +28,9 @@ The portrait of Mira in `src/main/assets/mira.webp` is an original illustration 
 The title artwork in `src/main/assets/title.webp` is an original illustration of Mira and the flying car created for Vesper using OpenAI image generation. The game draws the wordmark, loading progress and controls separately.
 
 The original Russian voice lines, instrumental score, ambience and effects were generated for this game using Sound. The edited takes are packed into two local Vorbis streams in `src/main/assets/sound/bank.js`. The two music sections loop in sync. Web Audio mixes the clips with procedural engine, wind, siren and event sounds. Playback requires neither network nor microphone access.
+
+## Mira on air · 0.21.0
+
+The eight original illustrations in `src/main/assets/comic/` and four new billboard designs were generated for Vesper using OpenAI image generation. The game crops two WebP sheets into panels and draws the captions, speech balloons, gutters and number plate at runtime. The WebP atlas in `art/neon.js` combines the new and earlier billboard illustrations.
+
+All 22 Russian cues were revoiced using the same original synthetic Mira voice in Sound. The edited takes retain their breaths and pauses. The game ships the mixed clips with the existing effects, ambience and score. Only the finished audio is needed for offline playback.
