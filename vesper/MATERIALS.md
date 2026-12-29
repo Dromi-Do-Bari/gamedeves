@@ -2,13 +2,19 @@
 
 [Poly Haven](https://polyhaven.com/license) · [CC0 1.0](https://creativecommons.org/publicdomain/zero/1.0/).
 
-The files in `archive-textures` embed the original 1K JPEG diffuse, OpenGL normal and roughness maps as data URLs. These materials were used up to version 0.16.0. They are kept outside the APK since 0.17.0.
+The files in `archive-textures` embed the original 1K JPEG diffuse, OpenGL normal and roughness maps as data URLs. The full-resolution files have stayed outside the APK since 0.17.0.
 
 - [asphalt_02](https://polyhaven.com/a/asphalt_02) · Rob Tuytel
 - [concrete_panels](https://polyhaven.com/a/concrete_panels) · Amal Kumar
 - [concrete_pavement_02](https://polyhaven.com/a/concrete_pavement_02) · Charlotte Baglioni
 - [metal_plate_02](https://polyhaven.com/a/metal_plate_02) · Rob Tuytel
 - [exterior_wall_cladding_02](https://polyhaven.com/a/exterior_wall_cladding_02) · Charlotte Baglioni
+
+## Flight surfaces · 0.23.0
+
+Run `node vesper/pack-surfaces.mjs` with Node.js and ImageMagick 6 with WebP support to reproduce `src/main/assets/art/surface.js`. It embeds two 512 × 512 WebP atlases. At the top are asphalt_02 and exterior_wall_cladding_02. The lower row contains concrete_panels and metal_plate_02. The pavement source is archival only.
+
+Each material occupies 256 × 256 pixels. The first atlas stores base colour. The second uses lossless RGB for OpenGL tangent-space normal X, normal Y and roughness. The shader uses the slope to perturb the geometric normal and normalises the result. Metalness is a scalar for each surface. GGX specular, Smith masking and Schlick Fresnel run alongside the existing stylised shading. Rain dampens the normal perturbation and reduces roughness. No external textures are requested in flight.
 
 ## Atmosphere and street art · 0.7.0
 

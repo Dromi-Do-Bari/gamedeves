@@ -12,7 +12,7 @@ function openTitle(){
     mixDrive(true);
 }
 window.finishBoot=()=>{
-    if(!flightReady || loadedArt.size!==5 || !soundReady || $('loading').hidden || $('title').classList.contains('failed'))return;
+    if(!flightReady || loadedArt.size!==5 || reliefReady!==2 || !soundReady || $('loading').hidden || $('title').classList.contains('failed'))return;
     progressBoot('В эфире');
     $('loading').hidden=true;$('launchpad').hidden=$('titleSound').hidden=$('readComic').hidden=$('watchFilm').hidden=false;
     openTitle();

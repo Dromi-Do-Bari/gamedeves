@@ -199,7 +199,7 @@ function buildCar(body=1,distant=false,mid=false){
             gl_Position=projectionMatrix*viewMatrix*vec4(p,1.);
         }`,
         defines:{PILOT:1},
-        fragmentShader:climateGLSL+lightingGLSL+skylineGLSL+`
+        fragmentShader:climateGLSL+lightingGLSL+skylineGLSL+reliefGLSL+`
         uniform float braking,power;uniform vec3 livery,impactOrigin;
         uniform float blast,clearSun,clock;
         varying vec3 color0,p,n,body;varying float mode;
@@ -224,14 +224,14 @@ function buildCar(body=1,distant=false,mid=false){
                 env+=vec3(.32,.43,.48)*step(.48,r.y);
                 // Keep the ink bands under a moving clear coat.
                 vec3 city=environment(r,p);
+                float rough=mode>.5?.09:.21;
                 if(!lightweight){
-                    vec3 q=p+62.*r;
-                    vec4 block=skylineAt(floor(q.xz*.01));
-                    vec2 edgeDist=block.xy-abs(mod(q.xz,100.)-50.);
-                    float mask=smoothstep(-1.,1.,min(edgeDist.x,edgeDist.y))*smoothstep(-2.,1.,block.z-q.y);
-                    city=mix(city,city*vec3(.31,.44,.67)+vec3(.11,.34,.45)*(1.-smoothstep(.7,1.4,abs(mod(q.y,13.)-6.5))),mask);
+                    // Clear coat over metal. Keep the pattern attached to the hull.
+                    Finish sheet=readFinish(vec2(1.,0.),body.xz*.4+body.y*.19,.68);
+                    if(mode<.5)rough=clamp(sheet.rough*(1.-rainfall*.37),.125,.34);
+                    city=traceDistrict(p,r,city,rough);
                 }
-                env=mix(env,city,.25+.39*rainfall);
+                env=mix(env,city,.38+.39*rainfall);
                 c+=env*(.19+.23*edge+.09*rainfall);
                 #ifdef PILOT
                 // Reflected signage runs across the curved panels with the actual flight.
@@ -242,6 +242,11 @@ function buildCar(body=1,distant=false,mid=false){
                 c+=vec3(.8,.95,1.)*spec*spec*.21;
                 #endif
                 if(mode>.5)c=env*.59+vec3(.22,.38,.51)*step(.31,r.y);
+                if(!lightweight){
+                    float fresnel=.09+.46*edge*edge;
+                    vec3 flash=directBRDF(normal,-view,solar,paint*paint,rough,mode>.5?0.:.58);
+                    c=sqrt(c*c+city*city*fresnel*(1.-rough)+min(flash,vec3(1.2))*sun*vec3(.91,.67,.29));
+                }
                 // Opposite edges catch different banks of neon signs.
                 vec3 strip=mix(vec3(1.,.14,.36),vec3(.09,.94,1.),step(0.,r.x));
                 c+=strip*(.51*smoothstep(.62,.85,edge)+.34*(1.-smoothstep(.038,.085,abs(r.y-.13))));

@@ -26,7 +26,7 @@ def main():
                 renderer.info.reset();
                 frame(prev+1000/60);
                 const {triangles,calls}=renderer.info.render;
-                return [triangles,calls,towers.count];
+                return [triangles,calls,towers.geometry.instanceCount];
             };
         }""")
         normal = [page.evaluate('sampleScene()') for _ in range(13)][3:]

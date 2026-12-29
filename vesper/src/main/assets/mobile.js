@@ -9,60 +9,27 @@ const blockVertex=climateGLSL+facingBoxGLSL+`
         varying vec2 face;
         flat varying float sun,pattern;
         void main(){
-            paint=spec;
+            paint=vec4(spec.rgb/255.,spec.a);
             vec3 corner=boxPosition(normal0);
-            world=(instanceMatrix*vec4(corner,1.)).xyz;
-            size0=vec3(instanceMatrix[0].x,instanceMatrix[1].y,instanceMatrix[2].z);
+            world=center0+corner*span;
+            size0=span;
             vec3 local=corner*size0;
             face=vec2(dot(local,vec3(normal0.z,0.,-normal0.x)),local.y);
             sun=max(0.,dot(normal0,solar))*sunlightPower();
             // All curtain glass within a single box belongs to the same block.
-            pattern=fract(dot(floor(instanceMatrix[3].xz*.01),vec2(.71,.34)));
+            pattern=fract(dot(floor(center0.xz*.01),vec2(.71,.34)));
             gl_Position=projectionMatrix*viewMatrix*vec4(world,1.);
         }`;
 // Water and the low road decks use the ray traversal shader. Keep its samplers,
 // slab tests and temporary registers out of every tower fragment.
-const blockFragment=climateGLSL+lightingGLSL+skylineGLSL+`
-        uniform sampler2D towers,arcade,neon,grit;
+const blockFragment=climateGLSL+lightingGLSL+skylineGLSL+reliefGLSL+`
+        uniform sampler2D arcade,grit;
         flat varying vec4 paint;
         flat varying vec3 normal0,size0;
         varying vec3 world;
         varying vec2 face;
         flat varying float sun,pattern;
         uniform float clock;
-        #ifdef DECK
-        // Walk only the first three blocks of the reflected ray. The occupancy
-        // map and atlas are the same ones used for the visible skyline.
-        vec3 wetSky(vec3 eye,vec3 r,vec3 sky){
-            vec2 cell=floor(eye.xz*.01);
-            vec2 stepDir=mix(vec2(-1.),vec2(1.),step(vec2(0.),r.xz));
-            vec2 inv=stepDir/max(abs(r.xz),vec2(.0001));
-            vec2 next=((cell+.5+.5*stepDir)*100.-eye.xz)*inv;
-            for(int i=0;i<3;i++){
-                vec4 box=skylineAt(cell);
-                vec2 offset=(cell*100.+50.-eye.xz)*inv;
-                vec2 halfSpan=box.xy*abs(inv);
-                vec2 nearT=offset-halfSpan,farT=offset+halfSpan;
-                float t=max(nearT.x,nearT.y);
-                float y=eye.y+t*r.y;
-                if(t>0. && t<min(farT.x,farT.y) && y<box.z){
-                    vec2 local=eye.xz+t*r.xz-cell*100.-50.;
-                    float x=nearT.x>nearT.y ? stepDir.x*local.y : -stepDir.y*local.x;
-                    float variant=fract(dot(cell,vec2(.71,.34)));
-                    vec2 uv=fract(vec2(x/18.+variant,y/18.25));
-                    uv.y=.081+.91*uv.y;
-                    vec3 pane=textureLod(towers,(uv+vec2(step(.49,variant),1.))*.5,1.35+.013*t).rgb;
-                    pane*=vec3(.71,.91,1.08)+vec3(.8,.21,.03)*smoothstep(.38,.72,pane.r);
-                    vec3 neon=mix(vec3(.03,.91,1.),vec3(1.,.12,.34),step(.49,variant));
-                    pane+=neon*(1.-smoothstep(.4,2.1,box.z-y));
-                    return mix(pane,sky,smoothstep(42.,163.,t)*.9+.08);
-                }
-                if(next.x<next.y){cell.x+=stepDir.x;next.x+=100.*abs(inv.x);}
-                else{cell.y+=stepDir.y;next.y+=100.*abs(inv.y);}
-            }
-            return sky;
-        }
-        #endif
         void main(){
             vec3 view=world-cameraPosition;
             float d=length(view);
@@ -93,6 +60,18 @@ const blockFragment=climateGLSL+lightingGLSL+skylineGLSL+`
                 float wave=texture2D(grit,p.yx*vec2(.019,.028)+clock*vec2(.013,.016)).r-.5;
                 float strength=road?.014+rainfall*.045:.064+.09*rainfall;
                 vec3 normal=normalize(vec3(wave*strength,1.,ripple*strength));
+                float near=1.-smoothstep(102.,192.,d);
+                float micro=road?.38:.095;
+                vec3 paving=vec3(.0);
+                if(road && !lightweight && near>0.){
+                    Finish asphalt=readFinish(vec2(0.,1.),p/7.,wet*.92);
+                    normal=normalize(normal+vec3(asphalt.slope.x,0.,asphalt.slope.y)*.87*near);
+                    micro=mix(micro,asphalt.rough,near);
+                    wet=mix(wet,clamp(wet+(.54-micro)*.48,.06,1.),near);
+                    paving=asphalt.base*(1.-wet*.66)*vec3(.29,.38,.54);
+                    paving+=directBRDF(normal,-view,solar,asphalt.base,micro,0.)*
+                        sunlightPower()*vec3(1.,.51,.18);
+                }
                 vec3 ray=reflect(view,normal);
                 vec3 reflection=environment(ray,world)*vec3(.66,.83,.97);
                 reflection=mix(reflection,vec3(.13,.21,.365),storm*.46);
@@ -100,11 +79,11 @@ const blockFragment=climateGLSL+lightingGLSL+skylineGLSL+`
                 float shine=glint*glint;shine*=shine;shine*=shine;
                 float grazing=1.-abs(view.y);
                 reflection+=vec3(1.,.48,.142)*sunlightPower()*shine*shine*(.98+.88*ripple);
-                float near=1.-smoothstep(102.,192.,d);
                 if(!lightweight && near>0. && ray.y>0.)
-                    reflection=mix(reflection,wetSky(world,ray,reflection),near);
+                    reflection=mix(reflection,traceDistrict(world,ray,reflection,micro),near);
                 float fresnel=.38+.61*grazing*grazing;
                 c=reflection*(.12+wet*fresnel)+vec3(.022,.038,.077)*(.6+rough);
+                c=sqrt(c*c+near*paving);
                 if(near>.0){
                     vec2 local=abs(mod(p,100.)-50.);
                     float kerb=1.-smoothstep(.0,4.7,abs(max(local.x,local.y)-45.2+ripple));
@@ -168,8 +147,40 @@ const blockFragment=climateGLSL+lightingGLSL+skylineGLSL+`
                 c=c*1.1+.125;
             }else{
                 vec2 uv=side>.5?world.xz:face;
-                vec3 panel=texture2D(towers,fract(uv*.12)*.5).rgb;
-                c=panel*vec3(.31,.38,.48)+c*.16+light*.64;
+                if(!lightweight && d<154.){
+                    bool roof=side>.5;
+                    bool plate=roof && world.y>18.;
+                    vec2 tile=roof?(plate?vec2(1.,0.):vec2(0.)):vec2(1.,1.);
+                    float metal=plate?.84:roof?.0:.26;
+                    float wet=rainfall*(roof?.85:.31);
+                    Finish mat=readFinish(tile,uv/(plate?4.8:roof?8.:6.),wet);
+                    vec3 tangent=roof?vec3(1.,0.,0.):vec3(normal0.z,0.,-normal0.x);
+                    vec3 bitangent=roof?vec3(0.,0.,1.):vec3(0.,1.,0.);
+                    vec3 n=normalize(normal0+.76*(mat.slope.x*tangent+mat.slope.y*bitangent));
+                    vec3 base=mat.base*vec3(.41,.78,1.15)+c*c*.18;
+                    if(!roof){
+                        // Preserve the mechanical panels under the weathered cladding.
+                        vec3 panels=texture2D(towers,fract(uv*.12)*.5).rgb;
+                        base=base*.45+panels*panels*vec3(.39,.55,.84);
+                    }
+                    vec3 brdf=directBRDF(n,-view,solar,base,mat.rough,metal);
+                    vec3 lin=base*(vec3(.12,.17,.28)+.11*daylight)+brdf*vec3(1.48,.76,.32)*sunlightPower();
+                    vec3 r=reflect(view,n);
+                    float rim=pow(1.-clamp(dot(n,-view),0.,1.),4.);
+                    vec3 env=environment(r,world);
+                    if(roof && wet>.32 && d<89. && r.y>0.)
+                        env=mix(env,traceDistrict(world,r,env,mat.rough),1.-smoothstep(55.,89.,d));
+                    lin+=env*env*(.042+metal*.18+.56*rim+wet*.27)*(1.-.84*mat.rough);
+                    vec3 coat=sqrt(lin)+patrolFlash(world,n)*.72;
+                    if(d>105.){
+                        vec3 farPanel=texture2D(towers,fract(uv*.12)*.5).rgb;
+                        coat=mix(coat,farPanel*vec3(.31,.38,.48)+c*.16+light*.64,smoothstep(105.,154.,d));
+                    }
+                    c=coat;
+                }else{
+                    vec3 panel=texture2D(towers,fract(uv*.12)*.5).rgb;
+                    c=panel*vec3(.31,.38,.48)+c*.16+light*.64;
+                }
             }
             float fog=extinction(d,world.y);
             // Slow wind in world space keeps banks from sliding with the view.
@@ -224,13 +235,8 @@ const skyShader=new T.ShaderMaterial({
             gl_FragColor=vec4(c*c,1.);
         }`
 });
-const towers=new T.InstancedMesh(geo,streetShader,20000);
+const towers=boxBatch(streetShader,20000);
 // Six deck pieces per block at most, plus the single plane below the city.
-const roadGeometry=new T.BufferGeometry();
-roadGeometry.setIndex(geo.index);
-for(const key of ['position','normal'])roadGeometry.setAttribute(key,geo.attributes[key]);
-roadGeometry.setAttribute('spec',new T.InstancedBufferAttribute(new Float32Array((225*6+1)*4),4));
-const decks=new T.InstancedMesh(roadGeometry,roadShader,225*6+1);
-towers.frustumCulled=decks.frustumCulled=false;
+const decks=boxBatch(roadShader,225*6+1);
 const sky=new T.Mesh(new T.SphereGeometry(1300,20,12),skyShader);
 sky.renderOrder=10;scene.add(towers,decks,sky);

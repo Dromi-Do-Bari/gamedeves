@@ -107,7 +107,7 @@ def main():
             adapt(120,.08);
             check(quality===1 && scale===1,'manual setting');
             frame(100);
-            check(towers.count>0 && towers.count<=params.count && wetUniforms.lightweight.value,'lean render');
+            check(towers.geometry.instanceCount>0 && towers.geometry.instanceCount<=towers.geometry.attributes.spec.count && wetUniforms.lightweight.value,'lean render');
             check(renderer.getContext().getError()===0,'WebGL');
             return {decks,traces};
         }""")

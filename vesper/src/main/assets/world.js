@@ -25,22 +25,22 @@ function bridge(i,j){return hash(i,j,75)<.28 && block(i,j).h>55 && block(i,j-1).
 const matrix=new T.Matrix4(),tiles=new Map(),offsets=[],streetLights=[];
 for(let i=-7;i<=7;i++)for(let j=-7;j<=7;j++)offsets.push([i,j]);
 offsets.sort(([a,b],[c,d])=>a*a+b*b-c*c-d*d);
-// A block is built synchronously. Reuse scratch space instead of allocating
-// several thousand boxed numbers and temporary matrix arrays per crossing.
+// Axis-aligned city instances need six floats plus four bytes, both in the
+// district cache and on the GPU. Collision boxes remain full precision.
 function blockBuffer(capacity){
     return {
-        matrices:new Float32Array(capacity*16),colors:new Float32Array(capacity*4),count:0,
+        boxes:new Float32Array(capacity*6),colors:new Uint8Array(capacity*4),count:0,
         write(x,y,z,w,h,d,color,style){
-            if(this.count*16===this.matrices.length){
-                const m=new Float32Array(this.matrices.length*2),c=new Float32Array(this.colors.length*2);
-                m.set(this.matrices);c.set(this.colors);this.matrices=m;this.colors=c;
+            if(this.count*6===this.boxes.length){
+                const m=new Float32Array(this.boxes.length*2),c=new Uint8Array(this.colors.length*2);
+                m.set(this.boxes);c.set(this.colors);this.boxes=m;this.colors=c;
             }
-            const n=this.count++,a=n*16,b=n*4;
-            const m=this.matrices,c=this.colors;
-            m[a]=w;m[a+5]=h;m[a+10]=d;m[a+12]=x;m[a+13]=y;m[a+14]=z;m[a+15]=1;
-            c[b]=(color>>16)/255;c[b+1]=(color>>8&255)/255;c[b+2]=(color&255)/255;c[b+3]=style;
+            const n=this.count++,a=n*6,b=n*4;
+            const m=this.boxes,c=this.colors;
+            m[a]=x;m[a+1]=y;m[a+2]=z;m[a+3]=w;m[a+4]=h;m[a+5]=d;
+            c[b]=color>>16;c[b+1]=color>>8;c[b+2]=color;c[b+3]=style;
         },
-        geometry(){return this.matrices.slice(0,this.count*16)},
+        geometry(){return this.boxes.slice(0,this.count*6)},
         paint(){return this.colors.slice(0,this.count*4)}
     };
 }
@@ -60,7 +60,7 @@ function cityTile(i,j){
     // Keep an immutable list of the actual structural boxes even when the
     // renderer uses a cheaper skyline. The bridge crosses a tile boundary.
     const solids=[];
-    let shell=0,light;
+    let shell=0,light,projector,ad=0;
     fullBlock.count=farBlock.count=skyBlock.count=0;
     function box(x,y,z,w,h,d,color,style=1){
         fullBlock.write(x,y,z,w,h,d,color,style);
@@ -87,9 +87,9 @@ function cityTile(i,j){
         y0=Math.min(y0,wall.y-wall.ry);y1=Math.max(y1,wall.y+wall.ry);
         z0=Math.min(z0,wall.z-wall.rz);z1=Math.max(z1,wall.z+wall.rz);
     }
-    tile={i,j,b,solids,x0,x1,y0,y1,z0,z1,shell,light,skyline:skyBlock.geometry(),tints:skyBlock.paint(),
-        matrices:fullBlock.geometry(),colors:fullBlock.paint(),
-        farMatrices:farBlock.geometry(),farColors:farBlock.paint()};
+    tile={i,j,b,solids,x0,x1,y0,y1,z0,z1,shell,light,projector,ad,skyline:skyBlock.geometry(),tints:skyBlock.paint(),
+        boxes:fullBlock.geometry(),colors:fullBlock.paint(),
+        farBoxes:farBlock.geometry(),farColors:farBlock.paint()};
     tiles.set(key,tile);nearbyTiles[slot]=tile;
     return tile;
     function build(){
@@ -123,6 +123,14 @@ function cityTile(i,j){
             box(x,h*(l+1)/tiers,z,w*size+1,1.6,d*size+1,0x141832);
             if(type!==1 || l===1) box(x,h*(l+1)/tiers-1.2,z,w*size+.6,.62,d*size+.6,col);
         }
+        // Recessed floodlights stay inside the existing structural envelope.
+        if(h>31 && rand(302)<.87){
+            const dir=rand(303)>.5?1:-1;
+            const width=w*(1-(tiers-1)*.12);
+            const px=x+dir*(port?13.4:width*.5-1.6),py=h+(port?2.19:.78);
+            box(px,py,z,1.8,.24,3.8,0xbaffff);
+            projector={x:px,y:py+.19,z,dir,phase:rand(304)*6.28};
+        }
         if(port){
             // A clear, 30 m landing deck replaces the mast and antennas.
             box(x,h+1.5,z,30,1.4,30,0x0e2035);
@@ -154,7 +162,9 @@ function cityTile(i,j){
             const y=h*.58,az=z+side*(d*.5+.8);
             box(x,y,az,31,16,1,0x091323);
             box(x,y-8,az,31,.32,1.25,col);
-            box(x,y,az+side*.53,30,15,.04,0,4+Math.floor(rand(9)*8));
+            const poster=Math.floor(rand(9)*8);
+            ad=(poster+1)*side;
+            box(x,y,az+side*.53,30,15,.04,0,4+poster);
         }
         shell=fullBlock.count;
         // Edge lights mark the physical limits of the corner and bridge.
@@ -278,7 +288,7 @@ function insideGuard(eye){
     return true;
 }
 function outsideBox(m,k,pad,planes){
-    const x=m[k+12],y=m[k+13],z=m[k+14],w=m[k]*.5,h=m[k+5]*.5,d=m[k+10]*.5;
+    const x=m[k],y=m[k+1],z=m[k+2],w=m[k+3]*.5,h=m[k+4]*.5,d=m[k+5]*.5;
     for(let j=0;j<6;j++){
         const plane=planes[j],n=plane.normal;
         const radius=w*Math.abs(n.x)+h*Math.abs(n.y)+d*Math.abs(n.z);
@@ -286,14 +296,17 @@ function outsideBox(m,k,pad,planes){
     }
     return false;
 }
-// The matrix buffer only contains scales and translations. Every slot starts
-// diagonal, so compacting a visible box needs just six transform writes.
 function putBox(batch,m,k,c,off){
-    const index=batch.count++;
-    const a=batch.instanceMatrix.array,b=batch.geometry.attributes.spec.array,d=index*16,s=index*4;
-    a[d]=m[k];a[d+5]=m[k+5];a[d+10]=m[k+10];
-    a[d+12]=m[k+12];a[d+13]=m[k+13];a[d+14]=m[k+14];
-    b[s]=c[off];b[s+1]=c[off+1];b[s+2]=c[off+2];b[s+3]=c[off+3];
+    const attrs=batch.geometry.attributes,index=batch.geometry.instanceCount++;
+    attrs.center0.setXYZ(index,m[k],m[k+1],m[k+2]);
+    attrs.span.setXYZ(index,m[k+3],m[k+4],m[k+5]);
+    attrs.spec.setXYZW(index,c[off],c[off+1],c[off+2],c[off+3]);
+}
+function uploadBoxes(batch){
+    const {attributes,instanceCount}=batch.geometry;
+    uploadPrefix(attributes.center0,instanceCount);
+    uploadPrefix(attributes.span,instanceCount);
+    uploadPrefix(attributes.spec,instanceCount);
 }
 let repack=true;
 function generate(cx,cz){
@@ -336,7 +349,7 @@ function packCity(view=camera){
     repack=false;packedAt.copy(eye);packedFrustum.copy(cityFrustum);
     const near=lean()?0:[1,0,2,4][quality];
     const far=lean()?1:[4,1,6,9][quality];
-    towers.count=decks.count=0;
+    towers.geometry.instanceCount=decks.geometry.instanceCount=0;
     for(const tile of activeTiles){
         const {b,range2}=tile;
         if(lean() && range2>25)continue;
@@ -349,7 +362,7 @@ function packCity(view=camera){
         const distant=range2>far;
         const horizon=range2>(lean()?4:quality===0?8:16);
         const colors=horizon?tile.tints:distant?tile.farColors:tile.colors;
-        const matrices=horizon?tile.skyline:distant?tile.farMatrices:tile.matrices;
+        const boxes=horizon?tile.skyline:distant?tile.farBoxes:tile.boxes;
         // Only the closest service decks need individual railings and pipes.
         const detailed=range2<=near && (quality>=2 || eye.y<46 || range2===0);
         const n=distant || detailed?colors.length/4:tile.shell;
@@ -359,17 +372,15 @@ function packCity(view=camera){
             Math.max(Math.abs(eye.y),Math.abs(b.h+32-eye.y)));
         const guard=10.1+.061*reach;
         for(let j=0;j<n;j++){
-            if(outsideBox(matrices,j*16,guard,cityFrustum.planes))continue;
-            const k=j*16;
-            const deck=matrices[k+13]+matrices[k+5]*.5<5.1;
-            putBox(deck?decks:towers,matrices,k,colors,j*4);
+            if(outsideBox(boxes,j*6,guard,cityFrustum.planes))continue;
+            const k=j*6;
+            const deck=boxes[k+1]+boxes[k+4]*.5<5.1;
+            putBox(deck?decks:towers,boxes,k,colors,j*4);
         }
     }
-    matrix.makeScale(2000,1,2000).setPosition(eye.x,0,eye.z);
-    decks.setMatrixAt(decks.count,matrix);
-    roadGeometry.attributes.spec.setXYZW(decks.count++,0,0,0,2);
-    uploadPrefix(decks.instanceMatrix,decks.count);
-    uploadPrefix(roadGeometry.attributes.spec,decks.count);
-    uploadPrefix(towers.instanceMatrix,towers.count);
-    uploadPrefix(params,towers.count);
+    const water=decks.geometry.instanceCount++,attrs=decks.geometry.attributes;
+    attrs.center0.setXYZ(water,eye.x,0,eye.z);
+    attrs.span.setXYZ(water,2000,1,2000);
+    attrs.spec.setXYZW(water,0,0,0,2);
+    uploadBoxes(decks);uploadBoxes(towers);
 }

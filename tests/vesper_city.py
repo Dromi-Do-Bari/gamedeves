@@ -48,10 +48,10 @@ def main():
         page.evaluate("""()=>{
             if(!paused || !observing || corner.water)throw Error('Observation');
             frame(prev+16);
-            if(colorFrame.depthTexture || colorFrame.samples || screenQuad.material!==resolveEdges ||
+            if(!colorFrame.depthTexture?.isDepthTexture || colorFrame.samples || screenQuad.material!==resolveEdges ||
                renderer.getContext().getError())throw Error('Pixel pipeline');
             if(plant.count>plant.instanceMatrix.count || vaporGeo.instanceCount>vents.count ||
-               towers.count>towers.instanceMatrix.count)throw Error('Scene capacity');
+               towers.geometry.instanceCount>towers.geometry.attributes.center0.count)throw Error('Scene capacity');
             window.first=camera.position.toArray();
             let types=new Set(),moved=false;
             const walk=()=>walkers.map(m=>m.instanceMatrix.array.slice(0,m.count*16).join()).join();
@@ -93,7 +93,7 @@ def main():
         enter(page)
         assert page.evaluate('quality===3 && career.credits===125 && !observing && weather===2 && climate.rainfall.value===1')
         assert not errors, errors[:2]
-        print('OK: preset migration, two-pass renderer, lighting, rain, fog, crowd, six vehicle models, cameras, credits')
+        print('OK: preset migration, depth-aware renderer, lighting, rain, fog, crowd, six vehicle models, cameras, credits')
         browser.close()
 
 

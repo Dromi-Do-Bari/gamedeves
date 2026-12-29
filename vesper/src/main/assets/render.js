@@ -1,9 +1,11 @@
-// Pixel densities share the same two-pass pipeline. The photo set owns its own bloom.
+// Flight and the photo set reuse the same pair of low-resolution glow targets.
 const presets=['Авто','Экономия','Средняя','Высокая'];
 let quality=0,scale=1,frameSum=0,frameCount=0;
 try{quality=clamp(parseInt(localStorage.vesperQuality)||0,0,presets.length-1)}catch(e){}
 const target=(depthBuffer=false)=>new T.WebGLRenderTarget(1,1,{depthBuffer,colorSpace:T.SRGBColorSpace});
 const colorFrame=target(true),softA=target(),softB=target();
+colorFrame.depthTexture=new T.DepthTexture(1,1,T.UnsignedIntType);
+const bloomTexture={value:softA.texture},scatterMap={value:null},litAir={value:false};
 const screenCamera=new T.OrthographicCamera(-1,1,1,-1,0,2);
 const passScene=new T.Scene(),screenQuad=new T.Mesh(new T.PlaneGeometry(2,2));
 screenQuad.frustumCulled=false;passScene.add(screenQuad);
@@ -41,10 +43,10 @@ const diffusion=`
 `;
 function pass(fragmentShader){
     return new T.ShaderMaterial({
-        uniforms:{...climate,lightweight:wetUniforms.lightweight,lensSun,extent:{value:new T.Vector2(1,1)},rush:{value:0},clock:wetUniforms.clock,source:{value:null},stepUV:{value:new T.Vector2()}},
+        uniforms:{...climate,bloomTexture,scatterMap,litAir,lightweight:wetUniforms.lightweight,lensSun,cityLight:{value:false},extent:{value:new T.Vector2(1,1)},rush:{value:0},clock:wetUniforms.clock,source:{value:null},stepUV:{value:new T.Vector2()}},
         depthWrite:false,depthTest:false,
         vertexShader:`varying vec2 v;void main(){v=uv;gl_Position=vec4(position.xy,0.,1.);}`,
-        fragmentShader:`uniform bool lightweight;uniform vec4 lensSun;uniform sampler2D source;uniform float clock,rainfall,rush;uniform vec2 stepUV,extent;varying vec2 v;
+        fragmentShader:`uniform bool lightweight,litAir,cityLight;uniform vec4 lensSun;uniform sampler2D source,bloomTexture,scatterMap;uniform float clock,rainfall,rush;uniform vec2 stepUV,extent;varying vec2 v;
         void main(){`+fragmentShader+'\n}'
     });
 }
@@ -86,6 +88,12 @@ const resolveEdges=pass(`
     vec3 bleed=max(peak-.54,vec3(0.));
     c=mix(c,surround,.14)*(1.-outline*.69);
     c+=bleed*.098+max(c-surround,vec3(0.))*.115;
+    if(cityLight){
+        // Radiance is added before the square root and print quantisation.
+        vec3 glow=texture2D(bloomTexture,lens).rgb;
+        if(litAir)c+=texture2D(scatterMap,lens).rgb;
+        c+=glow*(.47+.16*rainfall)*(1.-.62*smoothstep(.15,.83,dot(c,luma)));
+    }
     ${diffusion}
     c=sqrt(max(c,vec3(0.)))+bead*vec3(.8,1.3,1.6);
     float value=dot(c,luma);
@@ -111,7 +119,8 @@ const resolveEdges=pass(`
 const extract=pass(`
     vec3 c=vec3(0.);
     for(int x=-1;x<=1;x+=2)for(int y=-1;y<=1;y+=2){
-        vec3 a=texture2D(source,v+vec2(float(x),float(y))*stepUV).rgb;
+        vec3 a=texture2D(source,clamp(v*extent+vec2(float(x),float(y))*stepUV,
+            stepUV*.5,extent-stepUV*.5)).rgb;
         c+=a*smoothstep(.22,.91,max(a.r,max(a.b,a.g)));
     }
     gl_FragColor=vec4(c*.25,1.);`);
@@ -120,10 +129,16 @@ const blur=pass(`
     c+=.25*(texture2D(source,v+stepUV*1.35).rgb+texture2D(source,v-stepUV*1.35).rgb);
     c+=.13*(texture2D(source,v+stepUV*3.1).rgb+texture2D(source,v-stepUV*3.1).rgb);
     gl_FragColor=vec4(c,1.);`);
+function diffuseHighlights(input){
+    drawPass(extract,input,softA,1/input.width,1/input.height);
+    drawPass(blur,softA,softB,1/softA.width,0);
+    drawPass(blur,softB,softA,0,1/softB.height);
+}
 function drawPass(material,input,out,x=0,y=0){
     material.uniforms.source.value=input.texture;
     material.uniforms.stepUV.value.set(x,y);
-    if(material===resolveEdges){
+    if(material===resolveEdges || material===extract){
+        material.uniforms.cityLight.value=input===colorFrame && !lean();
         const vp=input.viewport;
         material.uniforms.extent.value.set(vp?vp.z/input.width:1,vp?vp.w/input.height:1);
     }
@@ -152,6 +167,7 @@ function sizeTargets(){
     repack=true;
     if(renderer.domElement.width!==w || renderer.domElement.height!==h)renderer.setSize(w,h,false);
     colorFrame.setSize(w,h);applyViewport();
+    shaftLight.setSize(Math.ceil(w/2),Math.ceil(h/2));
     for(const rt of [softA,softB])rt.setSize(Math.ceil(w/4),Math.ceil(h/4));
     $('quality').textContent='Графика · '+presets[quality];
 }
@@ -199,9 +215,14 @@ function adaptQuality(dt){
 function prepareFlight(){
     renderer.setRenderTarget(colorFrame);
     renderer.compile(scene,camera);
+    renderer.compile(shaftScene,camera);
+    for(const material of [extract,blur,resolveEdges]){
+        screenQuad.material=material;
+        renderer.compile(passScene,screenCamera);
+    }
     renderer.setRenderTarget(null);
 }
-// The final colour filter never needs depth. Drop it on tile-based GPUs.
+// Only illuminated volumes need depth after the city pass.
 const flightGL=renderer.getContext();
 const depthOnly=[flightGL.DEPTH_ATTACHMENT];
 function discardDepth(){
@@ -218,6 +239,12 @@ function renderCity(dt){
     updateRain(dt);
     renderer.setRenderTarget(colorFrame);
     renderer.render(scene,camera);
-    discardDepth();
+    gatherShafts(camera);
+    litAir.value=shaftGeometry.instanceCount>0;
+    if(litAir.value){
+        scatterLight(camera,colorFrame);
+        scatterMap.value=shaftLight.texture;
+    }else discardDepth();
+    if(!lean())diffuseHighlights(colorFrame);
     drawPass(resolveEdges,colorFrame,null,1/colorFrame.width,1/colorFrame.height);
 }

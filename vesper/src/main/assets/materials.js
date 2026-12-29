@@ -48,8 +48,9 @@ const geo=new T.BoxGeometry();
 const boxIndices=geo.index.array;
 geo.setIndex([0,12,24].flatMap(start=>Array.from(boxIndices.slice(start,start+6))));
 const facingBoxGLSL=`
+    attribute vec3 center0,span;
     vec3 boxPosition(out vec3 outward){
-        vec3 toEye=cameraPosition-instanceMatrix[3].xyz;
+        vec3 toEye=cameraPosition-center0;
         float side=dot(toEye,normal)<0.?-1.:1.;
         outward=normal*side;
         // BoxGeometry mirrors X and Z on the end faces and Y and Z on top.
@@ -57,5 +58,17 @@ const facingBoxGLSL=`
         return position*flip;
     }
 `;
-const params=new T.InstancedBufferAttribute(new Float32Array(20000*4),4);
-geo.setAttribute('spec',params);
+function boxBatch(material,capacity){
+    const g=new T.InstancedBufferGeometry();
+    g.setIndex(geo.index);
+    for(const key of ['position','normal'])g.setAttribute(key,geo.attributes[key]);
+    for(const key of ['center0','span','spec']){
+        const attr=key==='spec'?new T.InstancedBufferAttribute(new Uint8Array(capacity*4),4)
+            :new T.InstancedBufferAttribute(new Float32Array(capacity*3),3);
+        g.setAttribute(key,attr.setUsage(T.DynamicDrawUsage));
+    }
+    g.instanceCount=0;
+    const mesh=new T.Mesh(g,material);
+    mesh.frustumCulled=false;
+    return mesh;
+}

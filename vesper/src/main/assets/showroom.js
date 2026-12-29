@@ -91,12 +91,13 @@ function arcadeLights(){
 }
 arcadeLights();
 const darkroom=new T.ShaderMaterial({
-    uniforms:{source:{value:print.texture},depth:{value:print.depthTexture},glow:{value:softA.texture},
+    uniforms:{scatterMap,litAir,source:{value:print.texture},depth:{value:print.depthTexture},glow:{value:softA.texture},
         screenSize:{value:screenSize},focus:{value:0},farPlane:{value:105},nozzle:{value:nozzleSpot},key:{value:keySpot},gain:{value:new T.Vector2()}},
     depthTest:false,depthWrite:false,vertexShader:resolveEdges.vertexShader,
     fragmentShader:`
     varying vec2 v;
-    uniform sampler2D source,depth,glow;
+    uniform sampler2D source,depth,glow,scatterMap;
+    uniform bool litAir;
     uniform vec2 screenSize,nozzle,key;
     uniform float focus,farPlane;
     uniform vec2 gain;
@@ -127,6 +128,7 @@ const darkroom=new T.ShaderMaterial({
             }
             c/=total;
         }
+        if(litAir)c+=texture2D(scatterMap,v).rgb;
         c+=texture2D(glow,v).rgb*.71;
         c+=gain.x*flare(nozzle)*vec3(.035,.49,1.)+gain.y*flare(key)*vec3(.62,.49,.32);
         float r=length((v-.5)*vec2(.93,1.1));
@@ -149,10 +151,17 @@ function cityExposure(){
     repack=true;packCity(lens);
     renderer.setRenderTarget(print);
     renderer.render(scene,lens);
+    gatherShafts(lens);
+    litAir.value=shaftGeometry.instanceCount>0;
+    if(litAir.value){
+        scatterLight(lens,print);
+        scatterMap.value=shaftLight.texture;
+    }
     craft.visible=visible;craft.position.copy(at);craft.quaternion.copy(rot);
     sky.position.copy(previousSky);repack=true;
 }
 function framePhoto(){
+    litAir.value=false;
     const macro=photo.pose===1,city=photo.pose===3;
     echo.geometry=studioCar.geometry=craft.geometry;
     const ratio=width/height;
@@ -189,9 +198,7 @@ function framePhoto(){
         renderer.setRenderTarget(bounce);renderer.render(bounceScene,lens);
         renderer.setRenderTarget(print);renderer.render(booth,lens);
     }
-    drawPass(extract,print,softA,1/w,1/h);
-    drawPass(blur,softA,softB,1/softA.width,0);
-    drawPass(blur,softB,softA,0,1/softB.height);
+    diffuseHighlights(print);
     screenQuad.material=darkroom;renderer.setRenderTarget(null);renderer.render(passScene,screenCamera);
     photo.dirty=false;
 }
