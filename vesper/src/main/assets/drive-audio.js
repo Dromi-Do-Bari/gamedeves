@@ -87,6 +87,7 @@ function stopSpeech(){
     a.duck.cancelScheduledValues(now);a.duck.setTargetAtTime(1,now,.15);
 }
 function muteDrive(){
+    raceMusic.pause();
     if(!driveAudio)return;
     stopSpeech();
     driveAudio.master.gain.setTargetAtTime(0,driveAudio.ctx.currentTime,.012);
@@ -136,13 +137,13 @@ function mixDrive(force=false,shot=null){
     const v=shot?shot.v:groundSpeed(),load=shot?shot.load:motion.thrust;
     if(a.rush){
         a.city.gain.setTargetAtTime(musicOn && !rush?(paused?.44:.32):0,now,.21);
-        a.rush.gain.setTargetAtTime(musicOn && rush?.41:0,now,.21);
-        a.rain.gain.setTargetAtTime(shot?.17:paused?.085:climate.rainfall.value*.23,now,.26);
+        a.rush.gain.setTargetAtTime((musicOn && rush && !raceMusic.active) ? .41 : 0,now,.21);
+        a.rain.gain.setTargetAtTime(shot?.movie ? 0 : shot ? .17 : paused ? .085 : climate.rainfall.value*.23,now,.26);
         a.fan.gain.setTargetAtTime(.11+load*.11,now,.08);
         a.fan.rate.setTargetAtTime(.65+v*.011+load*.13,now,.1);
     }
     a.master.gain.setTargetAtTime(.85,now,.035);
-    a.flight.setTargetAtTime(paused && !rush?0:1,now,.055);
+    a.flight.setTargetAtTime((shot?.movie || (paused && !rush)) ? 0 : 1,now,.055);
     function mix(channel,gain,hz){
         channel.gain.setTargetAtTime(gain,now,.08);channel.freq.setTargetAtTime(hz,now,.053);
     }

@@ -29,8 +29,8 @@
 #loading progress::-webkit-progress-value{background:var(--acid);transition:width .12s}
 #loading strong{display:block;font:italic 850 min(1.52vw,3.4vh)/1.4 system-ui;color:#fff3e1;letter-spacing:0}
 #titleTools{position:absolute;right:4%;top:6%;display:flex;gap:1vw}
-#readComic span{color:var(--acid)}
-#titleSound,#readComic{background:#09061fcd;display:flex;align-items:center;padding:1.8vh 1.3vw;gap:.7vw;font:800 min(1.42vw,3.1vh) system-ui;letter-spacing:.02em}
+#watchFilm span{color:var(--acid)}
+#titleSound,#readComic,#watchFilm{background:#09061fcd;display:flex;align-items:center;padding:1.8vh 1.3vw;gap:.7vw;font:800 min(1.42vw,3.1vh) system-ui;letter-spacing:.02em}
 #titleSound svg{width:4.5vh;height:4.5vh}
 #titleSound[aria-pressed=false] svg{color:#ff5077}
 #titleSound[aria-pressed=false] path:last-child{opacity:.12}
@@ -96,3 +96,14 @@ body.blocked #drift{width:24vmin}
 #panels i.current{background:var(--acid)}
 #caption{position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%)}
 #comicBar #continueOpening{color:var(--ink);background:var(--acid);transform:skew(-6deg)}
+#titleTools #watchFilm{color:var(--acid);border-color:#eaff4b9c}
+#film{display:block;width:100%;height:90%;object-fit:contain;background:#050410}
+#filmText{position:absolute;bottom:12%;left:50%;transform:translateX(-50%);white-space:nowrap;letter-spacing:.018em;
+    background:#050412be;color:white;border-radius:.32em;padding:.23em .72em;font:650 min(4.2vh,2vw)/1.3 system-ui;text-shadow:0 1px 3px #000;pointer-events:none}
+#filmText:empty{display:none}
+#filmTrack{height:.68vh;background:#342b47;flex:1}
+#filmTrack i{display:block;height:100%;background:var(--acid);transform-origin:left center}
+#comicBar #filmCC{font:800 .95em system-ui;color:#8c809b}
+#comicBar #filmCC[aria-pressed=true]{color:white;text-decoration:underline;text-decoration-color:var(--aqua);text-underline-offset:.32em}
+#filmClock{color:#d7d4ee;font-size:.92em;letter-spacing:.08em}
+@media(max-aspect-ratio:17/10){#titleTools{right:2%;gap:.6vw}#titleTools button{padding:1.55vh .89vw}}

@@ -71,13 +71,14 @@ h1,p{margin:0}p{line-height:1.8;color:#cedaf6}
         </div>
     </nav>
     <div id="titleTools">
-    <button id="readComic" hidden><span aria-hidden="true">▶︎</span> Комикс</button>
+    <button id="watchFilm" hidden><span aria-hidden="true">▶︎</span> Фильм</button>
+    <button id="readComic" hidden>Комикс</button>
     <button id="titleSound" aria-label="Звук" aria-pressed="true" hidden>
         <svg viewBox="0 0 24 24"><path fill="currentColor" d="M2 9H6L12 4V20L6 15H2Z"/><path fill="none" stroke="currentColor" stroke-width="2" d="M15 8Q19 12 15 16M18 5Q25 12 18 19"/></svg>
         <span id="titleSoundText">Звук</span>
     </button>
     </div>
-    <div id="titleBar"><span>НОЧНАЯ СМЕНА</span>V 0.21.0</div>
+    <div id="titleBar"><span>НОЧНАЯ СМЕНА</span>V 0.22.0</div>
 </main>
 <dialog id="restartDialog" aria-labelledby="restartHeading" aria-describedby="restartInfo">
     <small>FM 73.1　/　ЧУЖОЙ НОМЕР</small>
@@ -104,12 +105,16 @@ h1,p{margin:0}p{line-height:1.8;color:#cedaf6}
 </script>
 <canvas id="scene"></canvas><canvas id="hud"></canvas>
 <section id="coldOpen" aria-label="Вступительная сцена" hidden>
+    <video id="film" hidden playsinline preload="none" disablepictureinpicture aria-label="Двойник. Вступительный фильм"></video>
+    <div id="filmText" aria-live="polite" hidden></div>
     <canvas id="comic" aria-label="Двойник. Вступительный комикс"></canvas>
     <img id="studioSheet" src="comic/studio.webp" hidden alt="">
     <img id="docksSheet" src="comic/docks.webp" hidden alt="">
     <div id="comicBar">
         <button id="pauseOpening" aria-label="Пауза">II</button>
         <button id="continueOpening" hidden>Продолжить »</button>
+        <button id="filmCC" hidden aria-pressed="true" aria-label="Субтитры">CC</button>
+        <span id="filmClock" hidden></span><div id="filmTrack" hidden><i></i></div>
         <span id="folio"></span><div id="panels" aria-hidden="true"></div>
         <button id="skipOpening">Пропустить »</button>
     </div>
@@ -137,6 +142,14 @@ h1,p{margin:0}p{line-height:1.8;color:#cedaf6}
 <button id="skip" hidden>ПРОПУСТИТЬ »</button>
 <section id="championship" hidden>
     <div class="topline"><div><small>VESPER　/　АРКАДНЫЕ ГОНКИ</small><h2>ПУЛЬС ГОРОДА</h2></div>
+        <div id="raceMusic">
+            <input id="trackFile" hidden type="file" accept="audio/*">
+            <button id="pickTrack" aria-label="Выбрать свой трек для гонок">
+                <svg viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M9 5 21 2v14a4 3.5 0 1 1-2-3V7l-8 2v9a4 3.5 0 1 1-2-3Z"/></svg>
+                <span id="trackName" aria-live="polite" dir="auto">Свой трек</span>
+            </button>
+            <button id="removeTrack" hidden aria-label="Вернуть музыку игры">×</button>
+        </div>
         <button id="cancelGrid">← Назад</button></div>
     <div id="routes"></div>
     <div class="launch"><p>Удерживай газ. Рулём меняй полосу и высоту.<br><strong>Бирюзовые ворота</strong> заряжают нитро. <em>Красные</em> облетай.</p>
@@ -189,5 +202,5 @@ h1,p{margin:0}p{line-height:1.8;color:#cedaf6}
 <script defer src="art/sunset.js"></script>
 <script defer src="art/river.js"></script>
 <script defer src="surfaces.js"></script><script defer src="skyline.js"></script><script defer src="materials.js"></script><script defer src="dynamics.js"></script><script defer src="flight.js"></script><script defer src="terminal.js"></script><script defer src="vehicle.js"></script><script defer src="lacquer.js"></script><script defer src="profiles.js"></script><script defer src="citizens.js"></script><script defer src="rescue.js"></script><script defer src="transit.js"></script><script defer src="streets.js"></script><script defer src="vents.js"></script><script defer src="downpour.js"></script><script defer src="drive-audio.js"></script><script defer src="effects.js"></script><script defer src="patrol.js"></script><script defer src="intercept.js"></script><script defer src="lesson.js"></script><script defer src="mobile.js"></script><script defer src="render.js"></script><script defer src="showroom.js"></script>
-<script defer src="championship.js"></script><script defer src="director.js"></script><script defer src="grid.js"></script><script defer src="echo.js"></script><script defer src="radio.js"></script><script defer src="opening.js"></script><script defer src="intro.js"></script><script defer src="sound/bank.js" onerror="readySound()"></script>
+<script defer src="championship.js"></script><script defer src="director.js"></script><script defer src="race-audio.js"></script><script defer src="grid.js"></script><script defer src="echo.js"></script><script defer src="radio.js"></script><script defer src="opening.js"></script><script defer src="intro.js"></script><script defer src="sound/bank.js" onerror="readySound()"></script>
 </html>

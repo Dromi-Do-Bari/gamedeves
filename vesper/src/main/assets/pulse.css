@@ -63,3 +63,9 @@ body.racing #notice{top:auto;bottom:23%;font-size:.92em}
     #district{font-size:1.07em}
     #championship{padding:5vh 4vw}
 }
+#raceMusic{display:flex;align-items:center;margin-left:auto;margin-right:1.55vw;gap:.45vw;max-width:29vw}
+#raceMusic button,#cancelGrid{height:11vh;min-height:32px;padding:0 1.36vw;font-weight:800;font-size:min(3.25vh,1.66vw);letter-spacing:0}
+#raceMusic #pickTrack{display:flex;align-items:center;gap:.62vw;color:var(--aqua);min-width:0}
+#pickTrack svg{width:1.34em;height:1.34em;flex:none}
+#trackName{overflow:hidden;text-overflow:ellipsis;white-space:nowrap;unicode-bidi:plaintext}
+#raceMusic #removeTrack{color:#ff95ae;min-width:32px;font-size:min(4.6vh,2.4vw)}

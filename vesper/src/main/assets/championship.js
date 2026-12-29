@@ -123,7 +123,7 @@ function freeFlight(){
     if(!run)return;
     const h=run.home;
     pos.copy(h.pos);({yaw,pitch}=h);
-    run=null;radio.leaveRace();resetGrid();lastHud=-1;
+    raceMusic.pause();run=null;radio.leaveRace();resetGrid();lastHud=-1;
     patrolRoot.add(strobes);
     eventScene.visible=false;patrolLight(null);
     document.body.classList.remove('racing');delete document.body.dataset.phase;

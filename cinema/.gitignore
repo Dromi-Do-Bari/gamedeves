@@ -1,0 +1,6 @@
+raw/
+frames/
+*.f32
+look*.jpg
+film.mp4
+.venv/

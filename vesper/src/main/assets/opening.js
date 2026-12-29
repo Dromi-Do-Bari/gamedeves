@@ -1,4 +1,5 @@
-// Eight ink panels. The story clock owns dialogue, lettering and cuts.
+// A local movie for the story. A separately replayable comic doubles as a
+// fallback if the device cannot decode AVC. Both share the same exit paths.
 // No changes to the pilot, world, weather, WebGL camera or pursuit simulation.
 const opening=(()=>{
     const layer=$('coldOpen'),canvas=$('comic'),pen=canvas.getContext('2d',{alpha:false});
@@ -142,12 +143,97 @@ const opening=(()=>{
         }
     }
     function fit(){
-        if(!active)return;
+        if(!active || movie)return;
         const ratio=Math.min(2,devicePixelRatio,1600/canvas.clientWidth);
         canvas.width=Math.round(canvas.clientWidth*ratio);canvas.height=Math.round(canvas.clientHeight*ratio);
         paint(true);
     }
-    function start(menu=false,watch=false){
+    const film=$('film'),sub=$('filmText'),track=$('filmTrack').firstElementChild;
+    const filmProfile={movie:true,v:0,load:0,danger:0,rush:false,t:0};
+    const dialogue=[
+        [1.86,'fm'],[5.96,'rush'],[12.29,'number'],[16.83,'window'],[20.37,'promise']
+    ];
+    const subtitles=[
+        [1.86,3.98,'Ещё не спишь? Это Мира.'],[3.98,5.67,'Семьдесят три и один.'],
+        [5.96,9.12,'Ух ты… Как он уходит!'],[12.29,13.33,'Погоди…'],
+        [13.33,14.95,'Это же твой номер!'],[16.83,18.72,'А я смотрю в окно…'],
+        [18.72,20.05,'Ты ведь здесь.'],[20.37,21.6,'Тише…'],[21.6,23.54,'Я тебя не выдам.']
+    ];
+    let movie=false,session=0,lastCue=-1,stalled=0,cc=true;
+    try{cc=localStorage.vesperCaptions!=='off'}catch(e){}
+    function caption(){
+        const cue=subtitles.find(([a,b])=>elapsed>=a && elapsed<b);
+        const value=cue?cue[2]:'';
+        if(sub.textContent!==value)sub.textContent=value;
+        sub.hidden=!movie || !cc;
+        $('filmCC').setAttribute('aria-pressed',String(cc));
+    }
+    $('filmCC').onclick=()=>{
+        cc=!cc;caption();
+        try{localStorage.vesperCaptions=cc?'on':'off'}catch(e){}
+    };
+    function mode(video){
+        movie=video;
+        for(const node of [film,$('filmTrack'),$('filmCC'),$('filmClock')])node.hidden=!video;
+        for(const node of [canvas,$('folio'),$('panels'),$('caption')])node.hidden=video;
+        sub.hidden=!video || !cc;
+    }
+    function closeFilm(){
+        session++;
+        film.onended=film.onerror=film.onwaiting=film.onplaying=film.onseeking=null;
+        film.pause();film.removeAttribute('src');film.load();
+        movie=false;
+    }
+    function fallback(){
+        if(!active || !movie)return;
+        closeFilm();stopSpeech();mode(false);
+        elapsed=0;prev=performance.now();fit();
+    }
+    function playFilm(){
+        const id=++session;
+        const fail=()=>{if(id===session && !held)fallback()};
+        try{film.play().catch(fail)}catch(e){fail()}
+    }
+    function startFilm(){
+        mode(true);
+        lastCue=-1;stalled=0;
+        track.style.transform='scaleX(0)';$('filmClock').textContent='00:00';
+        sub.textContent='';caption();
+        // Effects travel in the MP4. Speech and music still respect both switches.
+        film.muted=!enabled;
+        film.src='prologue.mp4';
+        film.onended=()=>{if(movie && active && film.ended)finish(false)};
+        film.onerror=()=>{if(film.error)fallback()};
+        film.onseeking=film.onwaiting=()=>{stopSpeech();lastCue=-1};
+        film.onplaying=()=>{stalled=0};
+        playFilm();
+    }
+    function syncFilm(dt){
+        // The hardware decoder owns time. A slow frame cannot advance dialogue
+        // or skip the end, and a suspended player resumes within the current line.
+        const t=film.currentTime;
+        if(t===elapsed || film.readyState<2){
+            stalled+=Math.min(.25,dt);
+            if(stalled>6)fallback();
+            return;
+        }
+        elapsed=t;stalled=0;
+        if(film.ended){finish(false);return}
+        track.style.transform='scaleX('+clamp(t/(film.duration||25.5),0,1)+')';
+        const clock='00:'+String(Math.floor(t)).padStart(2,'0');
+        if($('filmClock').textContent!==clock)$('filmClock').textContent=clock;
+        caption();
+        filmProfile.t=t;filmProfile.rush=t>=4.58 && t<11.75;
+        mixDrive(false,filmProfile);
+        let i=dialogue.length-1;
+        while(i>=0 && dialogue[i][0]>t)i--;
+        if(i!==lastCue){
+            lastCue=i;
+            if(i>=0)say(dialogue[i][1],t-dialogue[i][0]);
+            else stopSpeech();
+        }
+    }
+    function start(menu=false,watch=false,comic=false){
         if(active || run || radio.home || lesson.active || cityPatrol.target)return;
         active=true;held=false;elapsed=0;fromMenu=menu;preview=watch;
         paused=true;release();stopSpeech();resetPacing();
@@ -155,10 +241,13 @@ const opening=(()=>{
         $('menu').hidden=$('notice').hidden=$('continueOpening').hidden=true;
         $('pauseOpening').hidden=false;layer.hidden=false;$('skipOpening').textContent=watch?'К меню ×':'Пропустить »';
         $('skipOpening').focus({preventScroll:true});
-        fit();prev=performance.now();
+        prev=performance.now();
+        if(comic){mode(false);fit()}
+        else startFilm();
     }
     function pause(){
         if(!active || held)return;
+        if(movie){session++;film.pause();lastCue=-1}
         held=true;$('pauseOpening').hidden=true;muteDrive();resetPacing();$('continueOpening').hidden=false;
         $('continueOpening').focus({preventScroll:true});
     }
@@ -166,12 +255,14 @@ const opening=(()=>{
         if(!active || !held)return;
         held=false;prev=performance.now();resetPacing();
         $('continueOpening').hidden=true;$('pauseOpening').hidden=false;unlockDrive();
+        if(movie){playFilm();return}
         const line=lines.filter(([start])=>start<=elapsed).pop();
         if(line)say(line[1],elapsed-line[0]);
     }
     function finish(skipped=true){
         if(!active)return;
         active=held=false;layer.hidden=true;stopSpeech();
+        if(movie)closeFilm();
         canvas.width=canvas.height=1;
         if(preview){openTitle();return}
         career.prologue=1;save();
@@ -179,6 +270,7 @@ const opening=(()=>{
         radio.open('',true,skipped?'first':'check');
     }
     function frame(dt){
+        if(movie){syncFilm(dt);return}
         const last=elapsed;
         elapsed+=clamp(dt,0,.25);
         if(elapsed>=cuts[cuts.length-1]){finish(false);return}
@@ -199,6 +291,6 @@ const opening=(()=>{
     $('skipOpening').onclick=()=>finish();
     $('pauseOpening').onclick=pause;
     $('continueOpening').onclick=resume;
-    return {get active(){return active},get held(){return held},get elapsed(){return elapsed},get page(){return page},
+    return {get movie(){return movie},get active(){return active},get held(){return held},get elapsed(){return elapsed},get page(){return page},
         start,pause,resume,finish,frame};
 })();

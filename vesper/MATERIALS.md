@@ -34,3 +34,9 @@ The original Russian voice lines, instrumental score, ambience and effects were 
 The eight original illustrations in `src/main/assets/comic/` and four new billboard designs were generated for Vesper using OpenAI image generation. The game crops two WebP sheets into panels and draws the captions, speech balloons, gutters and number plate at runtime. The WebP atlas in `art/neon.js` combines the new and earlier billboard illustrations.
 
 All 22 Russian cues were revoiced using the same original synthetic Mira voice in Sound. The edited takes retain their breaths and pauses. The game ships the mixed clips with the existing effects, ambience and score. Only the finished audio is needed for offline playback.
+
+## The double · 0.22.0
+
+The offline prologue combines original rendered 3D vehicle and harbour shots with two generated close-ups of Mira. The game character was described in text for Grok Imagine 1.5 via Magnific. The second take uses a frame of the first for continuity. The studio source takes are silent and were cropped and scaled for the edit. The harbour environment was generated with OpenAI image generation. See [production sources](../cinema/).
+
+The dialogue and music are from the game's original Sound bank. The effects mix uses rain, engine and radio samples from the same bank and procedural flybys, sirens and scanner sounds. The movie in the APK carries only the effects. Russian dialogue and music are mixed at runtime. Personal race tracks are session-local and are never included in the repository or release.

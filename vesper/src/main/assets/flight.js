@@ -56,6 +56,7 @@ function release(){
     for(const k in keys)keys[k]=false;
 }
 window.suspendFlight=()=>{
+    if(!$('championship').hidden && raceMusic.picking){muteDrive();return}
     if(!$('title').hidden){window.muteDrive?.();return}
     if(opening.active){opening.pause();return}
     $('homeBtn').disabled=!!cityPatrol.target;
@@ -86,6 +87,7 @@ function resumeFlight(){
     remainder=0;lastPose.copy(pos);lastYaw=yaw;
     document.body.classList.remove('paused');
     paused=false;prev=performance.now();
+    if(run)raceMusic.resume();
     clockDebt=0;resetPacing();
     meter.bins.fill(0);meter.frames=meter.seconds=0;
     $('menu').hidden=$('terminal').hidden=true;
@@ -128,7 +130,8 @@ window.onkeydown=e=>{
         if(['Escape','Enter','Space'].includes(e.code)){
             e.preventDefault();
             if(!e.repeat){
-                if(e.code==='Enter' && e.target===$('pauseOpening') && !opening.held)opening.pause();
+                if(e.target===$('filmCC') && e.code!=='Escape')$('filmCC').click();
+                else if(e.code==='Enter' && e.target===$('pauseOpening') && !opening.held)opening.pause();
                 else if(opening.held && e.code!=='Escape')opening.resume();
                 else opening.finish();
             }
@@ -464,7 +467,7 @@ function canPresent(ms,gl){
 function presentFlight(ms){
     requestAnimationFrame(presentFlight);
     if(document.hidden)return;
-    // The comic paints its own panels without submitting any WebGL work.
+    // Both prologues run independently of the 3D renderer and GPU fences.
     if(opening.active){
         if(!opening.held && ms-prev>=1000/30-1)frame(ms);
         return;

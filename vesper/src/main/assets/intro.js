@@ -14,14 +14,14 @@ function openTitle(){
 window.finishBoot=()=>{
     if(!flightReady || loadedArt.size!==5 || !soundReady || $('loading').hidden || $('title').classList.contains('failed'))return;
     progressBoot('В эфире');
-    $('loading').hidden=true;$('launchpad').hidden=$('titleSound').hidden=$('readComic').hidden=false;
+    $('loading').hidden=true;$('launchpad').hidden=$('titleSound').hidden=$('readComic').hidden=$('watchFilm').hidden=false;
     openTitle();
 };
 function launchMode(id){
     if($('title').hidden || $('launchpad').hidden || $('restartDialog').open)return;
     unlockDrive();
     $('title').hidden=true;
-    if(id==='readComic'){opening.start(false,true);return}
+    if(id==='readComic' || id==='watchFilm'){opening.start(false,true,id==='readComic');return}
     stopSpeech();
     if(id==='startStory' && !career.prologue && !career.chapter){opening.start();return}
     resumeFlight();
@@ -30,7 +30,7 @@ function launchMode(id){
     if(id==='startStory')radio.begin();
     if(id==='play')say('live');
 }
-for(const id of ['startStory','play','school','titleRaces','readComic'])$(id).onclick=()=>launchMode(id);
+for(const id of ['startStory','play','school','titleRaces','readComic','watchFilm'])$(id).onclick=()=>launchMode(id);
 $('homeBtn').onclick=openTitle;
 $('station').onclick=()=>say('fm');
 const restartDialog=$('restartDialog');
